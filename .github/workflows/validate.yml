@@ -19,6 +19,7 @@ jobs:
         with:
           node-version: "24"
       - run: node --check custom_components/storage_assistant/panel.js
+      - run: node --check custom_components/storage_assistant/consumables-card.js
       - run: node --test tests/test_labels.mjs tests/test_panel.mjs
       - run: python -m pytest -q
       - run: python tools/package.py

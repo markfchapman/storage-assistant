@@ -1249,3 +1249,21 @@ async def test_consumable_validation_and_save_boundaries(manager, say):
     assert (
         not published and Inventory(manager.data).item("Paint")["spots"][0]["qty"] == 0
     )
+
+
+async def test_checkout_means_consume_only_for_supplies(manager, say):
+    await say("Store 2 drills in Garage")
+    before = deepcopy(manager.data)
+    assert "Only consumables" in (await say("Check out a drill")).text
+    assert await say("Check out a movie") is None
+    assert manager.data == before
+    await say("Store 3 AA batteries in Garage as a consumable")
+    assert "2 left" in (await say("Check out an AA battery")).text
+    assert (await say("I checked out AA batteries")).follow_up
+    assert "Out of stock" in (await say("two")).text
+    assert "Only 0" in (await say("Check out 1 AA battery")).text
+    assert "3 left" in (await say("I bought three AA batteries")).text
+    await say("Also store 4 AA batteries in Hall")
+    assert (await say("I've checked out 2 AA batteries")).follow_up
+    assert "2 left in Hall" in (await say("from Hall")).text
+    assert "5 AA batteries" in (await say("How many AA batteries do I have?")).text

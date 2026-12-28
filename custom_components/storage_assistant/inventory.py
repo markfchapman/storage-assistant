@@ -642,6 +642,31 @@ class Inventory:
             raise Problem(f"I don't have a record of {name(text)}.")
         return self.items[iid]
 
+    def adjust_stock(self, item, spot, action, quantity):
+        """Apply one stock delta to a previously resolved consumable batch."""
+        if not item.get("consumable") or action not in ("use", "restock"):
+            raise Problem("Choose a consumable to use or restock.")
+        if type(quantity) is not int or not 1 <= quantity <= MAX_COUNT:
+            raise Problem("Please give a positive whole quantity.")
+        if spot["qty"] is None:
+            raise Problem("Set a starting count before adjusting stock.")
+        new = spot["qty"] + (quantity if action == "restock" else -quantity)
+        if new < 0:
+            raise Problem(f"Only {spot['qty']} recorded there. Nothing changed.")
+        if new > MAX_COUNT:
+            raise Problem("That would exceed the maximum count. Nothing changed.")
+        spot["qty"] = new
+        verb = "Used" if action == "use" else "Added"
+        message = (
+            f"{verb} {amount(item, quantity)}. {new} left in {self.say(spot['at'])}."
+        )
+        total = stock_total(item)
+        if len(item["spots"]) > 1:
+            message += f" {total} in total."
+        if is_low(item):
+            message += " Out of stock." if total == 0 else " Stock is low."
+        return message
+
     def current_spots(self, item, source):
         """Resolve one current storage address or the batches under a named parent."""
         if not source:

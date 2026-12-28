@@ -15,6 +15,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN, EXPOSE_CONSUMABLES, HOUSEHOLD_SCANS, PANEL, TITLE, VERSION
+from .dashboard import websocket_stock
 from .inventory import Inventory, Problem
 from .manager import Manager
 from .stock_alerts import register_alerts, shopping_entity
@@ -33,11 +34,19 @@ async def async_setup(hass, config):
             StaticPathConfig(
                 f"{ASSETS}/{name}", str(Path(__file__).with_name(name)), False
             )
-            for name in ("panel.js", "labels.js", "uqr.js", "consumables-card.yaml")
+            for name in (
+                "panel.js",
+                "labels.js",
+                "uqr.js",
+                "consumables-card.yaml",
+                "consumables-card.js",
+            )
         ]
     )
     websocket_api.async_register_command(hass, websocket)
     websocket_api.async_register_command(hass, websocket_contents)
+    websocket_api.async_register_command(hass, websocket_stock)
+    frontend.add_extra_js_url(hass, f"{ASSETS}/consumables-card.js?v={VERSION}")
     return True
 
 

@@ -70,7 +70,9 @@ Open **Items**, choose **AA batteries** and set **Item type → Consumable**. En
 
 In **Settings → Devices & services → Storage Assistant**, open the configuration cog and enable **Expose consumables as sensors**. Then open **Storage Assistant → Dashboard card → Copy card** in the sidebar. Add a **Manual** card to a dashboard and paste the code.
 
-The card lists current totals, reorder levels and status, with low supplies first. It picks up new consumables automatically. No extra dashboard plugins are needed.
+The card lists current totals, reorder levels and status, with low supplies first. New consumables appear automatically. If you already use the older Markdown card, replace its configuration once to get the buttons.
+
+**Check out** one unit with **−** or restock one with **+**. If you keep the item in several places, select the location to change. Only Home Assistant administrators get the buttons. Other users can still view the sensors they have access to. For several units at once, say **“Check out two AA batteries”** or **“I used two AA batteries.”**
 
 | Item | In stock | Reorder at | Status |
 | --- | ---: | ---: | --- |

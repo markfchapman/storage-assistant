@@ -1,10 +1,13 @@
 """Start HA in a throwaway config without opening an HTTP listener."""
 
+import asyncio
+import inspect
 import shutil
 from copy import deepcopy
 from pathlib import Path
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
+import probatio as vol
 import pytest
 import yaml
 from aiohttp.test_utils import make_mocked_request
@@ -12,6 +15,7 @@ from homeassistant import bootstrap, loader
 from homeassistant.components import conversation, frontend, llm
 from homeassistant.components.http import HomeAssistantHTTP
 from homeassistant.core import Context, HomeAssistant
+from homeassistant.exceptions import Unauthorized
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
@@ -20,6 +24,8 @@ from homeassistant.helpers.template import Template
 from homeassistant.setup import async_setup_component
 
 from custom_components.storage_assistant.config_flow import schema
+from custom_components.storage_assistant.const import VERSION
+from custom_components.storage_assistant.dashboard import websocket_stock
 from custom_components.storage_assistant.stock_alerts import shopping_entity
 
 
@@ -77,7 +83,13 @@ async def test_config_flow_and_agent(tmp_path, monkeypatch):
             make_mocked_request("GET", f"/storage-assistant/contents/{room_id}")
         )
         assert isinstance(target.route.resource, frontend.IndexView)
-        for name in ("panel.js", "labels.js", "uqr.js", "consumables-card.yaml"):
+        for name in (
+            "panel.js",
+            "labels.js",
+            "uqr.js",
+            "consumables-card.yaml",
+            "consumables-card.js",
+        ):
             asset = await router.resolve(
                 make_mocked_request("GET", f"/storage_assistant_assets/{name}")
             )
@@ -307,6 +319,7 @@ async def test_config_flow_and_agent(tmp_path, monkeypatch):
         )
         await check_consumables(hass, entry, ai_context)
         await check_consumable_sensors(hass, entry)
+        await check_dashboard_adjustments(hass, entry)
         unloaded = entry.runtime_data
         assert await hass.config_entries.async_unload(entry.entry_id)
         revision = unloaded.data["revision"]
@@ -424,7 +437,7 @@ async def check_consumable_sensors(hass, entry):
     card = yaml.safe_load(
         (
             Path(__file__).parents[1]
-            / "custom_components/storage_assistant/consumables-card.yaml"
+            / "custom_components/storage_assistant/consumables-readonly.yaml"
         ).read_text(encoding="utf-8")
     )
     assert card["type"] == "markdown"
@@ -511,7 +524,11 @@ async def check_consumable_sensors(hass, entry):
     assert attrs["unit_of_measurement"] == "packs" and attrs["reorder_level"] == 7
     assert attrs["friendly_name"] == "Storage Assistant Tea & coffee <bags>"
     page = template.async_render()
-    assert "Tea &amp; coffee &lt;bags&gt;" in page and "(packs)" in page and ">7</td>" in page
+    assert (
+        "Tea &amp; coffee &lt;bags&gt;" in page
+        and "(packs)" in page
+        and ">7</td>" in page
+    )
     assert "<bags>" not in page
     await save(spots=[dict(s, qty=3) for s in manager.data["items"][iid]["spots"]])
     assert hass.states.is_state(tea, "6")
@@ -541,3 +558,93 @@ async def check_consumable_sensors(hass, entry):
     assert hass.states.is_state(batteries, "5")
     assert len(registered()) == 1
     assert "AA batteries" in template.async_render()
+
+
+async def check_dashboard_adjustments(hass, entry):
+    """Dashboard permissions, exact location selection, serialization and undo."""
+    assert (
+        f"/storage_assistant_assets/consumables-card.js?v={VERSION}"
+        in hass.data[frontend.DATA_EXTRA_MODULE_URL].urls
+    )
+    config = yaml.safe_load(
+        (
+            Path(__file__).parents[1]
+            / "custom_components/storage_assistant/consumables-card.yaml"
+        ).read_text(encoding="utf-8")
+    )
+    assert config["type"] == "custom:storage-assistant-consumables"
+    manager = entry.runtime_data
+    admin = Mock(id="stock-admin", is_admin=True, is_active=True)
+    request = {
+        "id": 1,
+        "type": "storage_assistant/stock",
+        "entity_id": "sensor.storage_assistant_aa_batteries",
+        "operation": "use",
+    }
+    with pytest.raises(Unauthorized):
+        websocket_stock(hass, Mock(user=Mock(is_admin=False, is_active=True)), request)
+    with pytest.raises(Unauthorized):
+        await inspect.unwrap(websocket_stock)(
+            hass, Mock(user=Mock(is_admin=True, is_active=False)), request
+        )
+    for extra in (
+        {"operation": "delete"},
+        {"quantity": 2},
+        {"text": "Undo"},
+        {"location_id": "bad"},
+    ):
+        with pytest.raises(vol.Invalid):
+            websocket_stock._ws_schema({**request, **extra})
+
+    async def change(**fields):
+        msg = websocket_stock._ws_schema({**request, **fields})
+        conn = Mock(user=admin)
+        await inspect.unwrap(websocket_stock)(hass, conn, msg)
+        if conn.send_error.called:
+            return {"error": conn.send_error.call_args.args[-1]}
+        return conn.send_result.call_args.args[1]
+
+    before = deepcopy(manager.data)
+    assert "error" in await change(entity_id="sensor.storage_assistant_low_stock")
+    assert "error" in await change(location_id="0" * 32)
+    assert manager.data == before
+    assert await change() == {"total": 4}
+    assert hass.states.is_state(request["entity_id"], "4")
+    assert await change(operation="restock") == {"total": 5}
+    await manager.command("Undo that", "dashboard", ("panel", admin.id))
+    assert hass.states.is_state(request["entity_id"], "4")
+    await manager.command("Check out three AA batteries", "voice")
+    assert hass.states.is_state(request["entity_id"], "1")
+    revision = manager.data["revision"]
+    delivered = await asyncio.gather(change(), change())
+    assert sum(result == {"total": 0} for result in delivered) == 1
+    assert sum("error" in result for result in delivered) == 1
+    assert manager.data["revision"] == revision + 1
+    assert hass.states.get(request["entity_id"]).attributes["low_stock"] is True
+    assert await change(operation="restock") == {"total": 1}
+    await manager.command("Also store 3 AA batteries in Toolbox", "voice")
+    before = deepcopy(manager.data)
+    choices = await change()
+    assert set(choices) == {"locations"} and len(choices["locations"]) == 2
+    assert all(
+        set(location) == {"id", "name", "qty"} for location in choices["locations"]
+    )
+    assert await change(operation="restock") == choices
+    assert manager.data == before
+    toolbox = next(loc for loc in choices["locations"] if loc["name"] == "Toolbox")
+    assert await change(location_id=toolbox["id"]) == {"total": 3}
+    assert (
+        "2 AA batteries"
+        in (
+            await manager.command(
+                "How many AA batteries do I have in Toolbox?", "voice"
+            )
+        ).text
+    )
+    await manager.command("Move AA batteries from Toolbox to Sideboard", "voice")
+    assert "error" in await change(location_id=toolbox["id"])
+    assert hass.states.is_state(request["entity_id"], "3")
+    manager.options = {**manager.options, "expose_consumables": False}
+    assert "error" in await change()
+    assert hass.states.is_state(request["entity_id"], "3")
+    await hass.async_block_till_done()

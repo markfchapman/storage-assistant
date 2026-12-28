@@ -2,10 +2,15 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 // Exercise the panel's rendering logic without a live Home Assistant instance.
-let Panel;
+let Panel,Card;
+globalThis.window={};
 globalThis.HTMLElement=class {};
-globalThis.customElements={get:()=>undefined,define:(_,cls)=>{Panel=cls}};
+globalThis.customElements={get:()=>undefined,define:(tag,cls)=>{
+  if(tag==="storage-assistant-panel")Panel=cls;
+  if(tag==="storage-assistant-consumables")Card=cls;
+}};
 await import("../custom_components/storage_assistant/panel.js");
+await import("../custom_components/storage_assistant/consumables-card.js");
 
 function fixture(){
   const panel=Object.create(Panel.prototype);
@@ -279,4 +284,62 @@ test("low stock uses household totals and keeps depleted records editable",()=>{
   panel.scope="cell";
   panel.drawList();
   assert.doesNotMatch(list.innerHTML,/Coffee/);
+});
+
+function dashboard(){
+  const card=Object.create(Card.prototype), status={}, alert={};
+  card.shadowRoot={querySelector:selector=>selector==='[role="status"]'?status:alert};
+  card.list={innerHTML:"",setAttribute(){},querySelector(){return null}};
+  card.rows=[];
+  card.config=Card.getStubConfig();
+  const attrs={storage_assistant_consumable:true,item_name:"AA <cells>",reorder_level:4,low_stock:true};
+  const states={"sensor.cells":{attributes:attrs,state:"3"},"sensor.other":{attributes:{},state:"5"}};
+  card.hass={states,user:{id:"owner",is_admin:true}};
+  return {card,status,alert};
+}
+
+test("stock card limits buttons to administrators and escapes names",()=>{
+  const {card}=dashboard();
+  assert.equal(card.config.type,"custom:storage-assistant-consumables");
+  assert.match(card.list.innerHTML,/AA &lt;cells&gt;/);
+  assert.doesNotMatch(card.list.innerHTML,/<cells>|sensor.other/);
+  assert.match(card.list.innerHTML,/Use one/);
+  assert.match(card.list.innerHTML,/Add one/);
+  card.config.read_only=true;
+  card.refresh();
+  assert.doesNotMatch(card.list.innerHTML,/<button/);
+  card.config.read_only=false;
+  card.hass={...card.ha,user:{id:"guest",is_admin:false}};
+  assert.doesNotMatch(card.list.innerHTML,/<button/);
+  assert.match(card.list.innerHTML,/Low stock/);
+});
+
+test("one stock delta per pending request, location choice, stale updates and errors",async()=>{
+  const {card,status,alert}=dashboard();
+  const calls=[];
+  let finish;
+  card.ha.callWS=msg=>new Promise(resolve=>{calls.push(msg);finish=resolve});
+  const pending=card.adjust("sensor.cells","use");
+  await card.adjust("sensor.cells","use");
+  assert.deepEqual(calls,[{type:"storage_assistant/stock",entity_id:"sensor.cells",operation:"use"}]);
+  finish({locations:[{id:"a",name:"<Office>",qty:3},{id:"b",name:"Hall",qty:0}]});
+  await pending;
+  assert.match(card.list.innerHTML,/&lt;Office&gt;/);
+  assert.match(card.list.innerHTML,/data-location="b"\s+disabled/);
+  const apply=card.adjust("sensor.cells","use","a");
+  assert.equal(calls[1].location_id,"a");
+  finish({total:2});
+  await apply;
+  assert.match(status.textContent,/2 remaining/);
+  assert.doesNotMatch(card.list.innerHTML,/Use one from/);
+  card.ha.states["sensor.cells"].state="0";
+  card.refresh();
+  await card.adjust("sensor.cells","use");
+  assert.equal(calls.length,2);
+  assert.match(card.list.innerHTML,/Out of stock/);
+  card.ha.callWS=async()=>{throw Error("Try later")};
+  await card.adjust("sensor.cells","restock");
+  assert.equal(alert.textContent,"Try later");
+  assert.equal(card.pending,null);
+  card.disconnectedCallback();
 });

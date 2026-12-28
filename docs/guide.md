@@ -153,11 +153,29 @@ The **Storage Assistant low stock** sensor (normally `sensor.storage_assistant_l
 
 ## Consumables dashboard
 
-Use a standard Home Assistant [Markdown card](https://www.home-assistant.io/dashboards/markdown/) to show the household's supplies together. You only need to add the card once.
+Storage Assistant includes an interactive Home Assistant card for tracking and adjusting supplies. The integration registers it automatically. After an update, restart Home Assistant and refresh the dashboard in your browser or reopen the Companion app.
 
 1. In **Settings → Devices & services → Storage Assistant**, open the configuration cog. Enable **Expose consumables as sensors** and save. The setting applies to all existing and future consumables. Shopping List, notifications and AI permissions are independent.
 2. Open **Storage Assistant** in the sidebar and select **Dashboard card** next to the stock count. If the link is missing, refresh the panel. Choose **Copy card**. If clipboard access is unavailable, use your device's **Copy** command on the selected text. You can also copy [the card YAML](../custom_components/storage_assistant/consumables-card.yaml) directly.
-3. Edit the dashboard where you want the table. For a separate page, add a view named **Supplies**. Choose **Add card → Manual**, paste the entire configuration and save. You can also paste it into the code editor for a Markdown card.
+3. Edit the dashboard where you want the table. For a separate page, add a view named **Supplies**. Choose **Add card → Manual**, paste the configuration and save. You can also look for **Storage Assistant consumables** in the card picker.
+
+**Upgrading from 0.15.0.** Your existing Markdown card remains read-only. Replace its entire configuration once in the card code editor or add a new Manual card using these two lines.
+
+```yaml
+type: custom:storage-assistant-consumables
+title: Consumables
+```
+
+### Check out and restock supplies
+
+- Press **−** to check out one unit. This records it as used and subtracts it from stock. For a supply counted in packs, a tap uses one pack.
+- Press **+** to add one unit. Changes save immediately. Use the opposite button at the same location to correct a tap.
+- If a supply is in multiple locations, choose the one to adjust. Each choice shows the count there. **Cancel** leaves all counts unchanged.
+- For larger amounts, say **“Check out two AA batteries from the office drawer”**, **“I used two AA batteries”** or **“I bought eight more AA batteries.”** Enable **Change quantities** for ChatGPT. To move a whole batch temporarily and keep the total unchanged, say **“Take the AA batteries to the workshop.”**
+
+Only Home Assistant administrators see and can use these controls. Everyone else sees a read-only table for the sensors they can access. To hide the buttons for administrators too, add `read_only: true` to the card. You can also keep using [the original Markdown card](../custom_components/storage_assistant/consumables-readonly.yaml).
+
+![Dashboard card in dark mode with a choice between two storage locations for AA batteries](dashboard.png)
 
 | Item | In stock | Reorder at | Status |
 | --- | ---: | ---: | --- |
@@ -165,7 +183,7 @@ Use a standard Home Assistant [Markdown card](https://www.home-assistant.io/dash
 | Printer paper (packs) | 0 | 1 | **Out** |
 | Bin liners (rolls) | 4 | 2 | OK |
 
-The table uses the sum across all storage locations. **Reorder at** is the item's **Low stock at** setting. **Out** means zero. **Low** means the remaining count has reached or fallen below the threshold. Both appear before **OK** items. Change the reorder level in the item editor, or use voice to report a purchase or usage. Home Assistant updates the table as the sensors change.
+The table uses the sum across all locations. **Reorder at** is the item's **Low stock at** setting. **Out of stock** means zero, which disables **−**. **Low stock** means the remaining count is at or below the threshold. Both appear before **OK** items. The buttons use the same rules for low stock, notifications and Shopping List as voice commands. Restocking never checks off a shopping entry automatically.
 
 ### Use one supply in an automation
 

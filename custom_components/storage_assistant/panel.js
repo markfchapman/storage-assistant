@@ -151,7 +151,7 @@ small,.muted,.sub{color:var(--muted);font-size:13px;font-weight:450}
 footer{display:flex;justify-content:space-between;align-items:center;margin-top:12px;color:var(--muted);font-size:13px}
 dialog{border:0;border-radius:20px;box-shadow:0 16px 70px rgb(0 0 0 / .28);color:var(--ink);background:var(--surface);padding:24px;width:min(600px,94vw);max-height:92dvh}
 dialog::backdrop{background:rgb(0 0 0 / .52)}
-#stock-card{font:13px/1.45 monospace;width:100%;height:min(34dvh,290px);padding:12px;resize:vertical;white-space:pre;border:1px solid var(--line);border-radius:10px;background:var(--subtle)}
+#stock-card{font:13px/1.45 monospace;width:100%;height:86px;padding:12px;resize:vertical;white-space:pre;border:1px solid var(--line);border-radius:10px;background:var(--subtle)}
 #card-feedback{font-size:14px;color:var(--muted)}
 #copy-card{white-space:nowrap}
 #card-help{line-height:1.5;margin:10px 0 14px}
@@ -1276,7 +1276,7 @@ class StoragePanel extends HTMLElement {
       const response=await fetch("/storage_assistant_assets/consumables-card.yaml",{cache:"no-store"});
       if(!response.ok)throw Error();
       config=await response.text();
-      if(!config.startsWith("type: markdown"))throw Error();
+      if(!config.startsWith("type: custom:storage-assistant-consumables"))throw Error();
     }catch{
       this.notify("Could not load the dashboard card. Refresh Storage Assistant and try again.");
       return;
@@ -1284,8 +1284,8 @@ class StoragePanel extends HTMLElement {
     if(!this.isConnected||!this.admin||dialog.open||!this.exposeConsumables)return;
     form.innerHTML=`<div class="top"><h2>Consumables dashboard card</h2>
       <button type="button" class="icon" id="close" aria-label="Close">${glyph("close")}</button></div>
-      <div id="card-help">Show each supply’s total and reorder level. New consumables appear automatically.
-        <ol><li>Copy the card below.</li><li>Edit a Home Assistant dashboard and add a <strong>Manual</strong> card.</li><li>Paste the code and save.</li></ol>
+      <div id="card-help">Use − to check out one unit or + to restock one. Only administrators can change stock.
+        <ol><li>Copy the card below.</li><li>Edit a Home Assistant dashboard and add a <strong>Manual</strong> card.</li><li>Paste the code and save. Replace the old Markdown card if you already have one.</li></ol>
       </div>
       <textarea readonly id="stock-card" aria-label="Dashboard card YAML" spellcheck="false"></textarea>
       <div class="row"><span id="card-feedback" role="status"></span>

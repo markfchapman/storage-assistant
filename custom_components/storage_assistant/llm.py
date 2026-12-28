@@ -301,7 +301,7 @@ TOOLS = (
         "adjust_stock",
         "allow_quantity",
         "Report supplies used or bought",
-        "Change an existing consumable by the amount stated. For 'I used two AA batteries' use operation "
+        "Change an existing consumable by the amount stated. For 'I used two AA batteries' or 'check out two AA batteries' use operation "
         "'use', item 'AA batteries', quantity 2. For 'I bought 8 more' use 'restock', quantity 8 and "
         "the item from context. Ask for a missing amount or unclear item. Only pass a location if specified. "
         "Use the saved counting unit. Ask before converting packs. Never calculate the new total or retry.",
@@ -360,7 +360,7 @@ def async_get_tools(hass, llm_context, api_id):
     )
     if allowed(manager, llm_context, "allow_quantity"):
         prompt += (
-            " For reports of using or buying supplies use storage_assistant__adjust_stock once with the "
+            " Checking out a consumable means using it up. For reports of use, checkout or purchases use storage_assistant__adjust_stock once with the "
             "amount used or bought. A purchase adds to stock. Never use set_quantity, store, delete or "
             "a shopping list action for these reports. Repeat the remaining count returned by the tool."
         )

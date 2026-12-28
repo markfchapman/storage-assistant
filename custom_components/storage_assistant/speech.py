@@ -20,7 +20,6 @@ from .inventory import (
     name,
     new_id,
     spoken,
-    stock_total,
 )
 
 
@@ -430,10 +429,15 @@ class Dialogue:
                 item = s.last_item
             return self.run(Request("return", name(item), source=m[2] or m[4] or ""))
         if m := match(
-            r"(?:i(?:'ve| have)? )?(?:just )?(used|use|consumed|bought|purchased|restocked|restock) (.+)",
+            r"(?:i(?:'ve| have)? )?(?:just )?(used|use|consumed|check out|checked out|bought|purchased|restocked|restock) (.+)",
             text,
         ):
-            action = "use" if key(m[1]) in ("use", "used", "consumed") else "restock"
+            checkout = key(m[1]) in ("check out", "checked out")
+            action = (
+                "use"
+                if checkout or key(m[1]) in ("use", "used", "consumed")
+                else "restock"
+            )
             body, source = split_source(m[2])
             if (
                 action == "restock"
@@ -456,6 +460,14 @@ class Dialogue:
                 and item_key(self.inv.items[iid].get("unit", "")) == item_key(unit[1])
             ):
                 title = unit[2]
+            if checkout:
+                iid = self.inv.item_id(title)
+                if not iid:
+                    return None
+                if not self.inv.items[iid].get("consumable"):
+                    raise Problem(
+                        "Only consumables can be checked out. To borrow an item, say take it to a location."
+                    )
             if qty is None and match(r"(?:a|an|another) .+", m[2]):
                 qty = 1
             return self.run(Request(action, title, source=source, qty=qty))
@@ -781,23 +793,7 @@ class Dialogue:
             spots[:] = [{"at": pid, "home": pid, "qty": qty}]
             message = f"Moved all {item['name']} to {inv.say(pid)}."
         elif action in ("use", "restock") and item.get("consumable"):
-            if spot["qty"] is None:
-                raise Problem("Set a starting count before adjusting stock.")
-            new = spot["qty"] + (r.qty if action == "restock" else -r.qty)
-            if new < 0:
-                raise Problem(f"Only {spot['qty']} recorded there. Nothing changed.")
-            if new > MAX_COUNT:
-                raise Problem("That would exceed the maximum count. Nothing changed.")
-            spot["qty"] = new
-            verb = "Used" if action == "use" else "Added"
-            message = (
-                f"{verb} {amount(item, r.qty)}. {new} left in {inv.say(spot['at'])}."
-            )
-            total = stock_total(item)
-            if len(spots) > 1:
-                message += f" {total} in total."
-            if is_low(item):
-                message += " Out of stock." if total == 0 else " Stock is low."
+            message = inv.adjust_stock(item, spot, action, r.qty)
         elif action in ("remove", "use"):
             if action == "use":
                 if spot["qty"] is None:
