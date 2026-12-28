@@ -146,7 +146,7 @@ test("Add alias offers items and full location paths even before the first alias
   assert.match(choices.innerHTML,/No matches/);
 });
 
-test("new aliases use the chosen record and the revision shown in the editor",async()=>{
+test("multiple aliases use one request for the chosen record and editor revision",async()=>{
   for(const [kind,owner] of [["items","keys"],["places","unit"]]){
     const {panel}=fixture();
     const input={value:"",focus(){},select(){}},submit={};
@@ -159,14 +159,24 @@ test("new aliases use the chosen record and the revision shown in the editor",as
     panel.data.revision=4;
     panel.aliasEditor({kind,owner},false,()=>{});
     assert.ok(submit.disabled);
-    panel.data.revision=5;
-    input.value="  Spare  ";
+    assert.match(form.innerHTML,/Separate names with commas/);
+    input.value=",   ,";
     input.oninput();
-    let sent;
-    panel.request=async(...args)=>{sent=args;return {speech:"Saved"}};
+    assert.ok(submit.disabled);
+    input.value=Array(17).fill("Alias").join(",");
+    input.oninput();
+    assert.ok(submit.disabled);
+    assert.match(controls["#error"].textContent,/16 aliases/);
+    panel.data.revision=5;
+    input.value="  Spare, , Backup, Extra,  ";
+    input.oninput();
+    assert.equal(submit.textContent,"Save 3 aliases");
+    assert.equal(controls["#error"].textContent,"");
+    const sent=[];
+    panel.request=async(...args)=>{sent.push(args);return {speech:"Saved"}};
     panel.notify=()=>{};
     await form.onsubmit({preventDefault(){}});
-    assert.deepEqual(sent,["add_alias",{revision:4,fields:{kind,identifier:owner,alias:"Spare"}}]);
+    assert.deepEqual(sent,[["add_alias",{revision:4,fields:{kind,identifier:owner,alias:"Spare, , Backup, Extra,"}}]]);
     assert.equal(panel.aliasSource,"");
     assert.equal(panel.aliasKind,kind);
     assert.equal(controls["#q"].value,"");

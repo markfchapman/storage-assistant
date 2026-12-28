@@ -4,7 +4,7 @@
 
 Remember where you put things with Home Assistant Assist. Say **“Store resistors in Parts Rack drawer D1”** and later **“Find resistors.”** A single household inventory holds locations, quantities, photos and recent changes on your Home Assistant server.
 
-**Version 0.12.0** · English · Home Assistant Core 2026.12 or newer · Tested with Core 2026.12.3
+**Version 0.13.0** · English · Home Assistant Core 2026.12 or newer · Tested with Core 2026.12.3
 
 ![Storage Assistant in dark mode showing rooms and storage locations](docs/inventory.png)
 
@@ -56,7 +56,7 @@ Say **“Storage Assistant status”** to check the connection and assigned room
 
 ## Manual installation
 
-Download the installation ZIP named `storage-assistant-0.12.0.zip` from the [release page](https://github.com/markfchapman/storage-assistant/releases/latest) and extract it into your Home Assistant configuration directory. Check that `/config/custom_components/storage_assistant/manifest.json` exists. Restart Home Assistant and follow the setup steps above. Back up your configuration before replacing an existing installation.
+Download the installation ZIP named `storage-assistant-0.13.0.zip` from the [release page](https://github.com/markfchapman/storage-assistant/releases/latest) and extract it into your Home Assistant configuration directory. Check that `/config/custom_components/storage_assistant/manifest.json` exists. Restart Home Assistant and follow the setup steps above. Back up your configuration before replacing an existing installation.
 
 ## Rooms and locations
 
@@ -120,9 +120,11 @@ Open **Storage Assistant → Aliases** as an administrator. You can add names in
 
 1. Choose **Add alias**. Search by name or room and optionally filter by **Items** or **Locations**.
 2. Select an existing item, room, storage unit or compartment. Check the full path if two compartments have the same label.
-3. Enter one name or spelling and choose **Save alias**. Repeat for any other names.
+3. Enter one name or separate several names with commas. For example, select Kallax, enter `Calax, Kalax, Hobby rack` and choose **Save 3 aliases**.
 
-For example, add “Hobby rack” to the unit “Kallax” and “Rotary tool” to the item “Dremmel”. You can immediately say **“Move the rotary tool to Hobby rack B2.”** An alias on a unit works across its compartments. Room aliases added here stay in Storage Assistant.
+Each item or location can have up to 16 aliases, including learned names. Extra spaces and empty entries are ignored. If a name conflicts or is invalid, the list stays open for corrections and nothing is saved. **Undo last edit** reverses the whole batch. You can still edit or remove each saved name separately.
+
+You can also enter `Rotary tool, Mini drill` for the item “Dremmel”. Then say **“Move the rotary tool to Hobby rack B2.”** An alias on a unit works across its compartments. Room aliases added here stay in Storage Assistant.
 
 Choose **Other aliases** to see manual entries and older names of unknown origin. Choose **Learned** to see confirmed voice corrections, newest first.
 

@@ -158,15 +158,17 @@ async def test_manual_aliases_are_available_to_assist_without_learning(setup):
     manager.options.update(allow_learn=False, allow_locations=False)
     inv = Inventory(manager.data)
     for kind, identifier, alias in (
-        ("places", inv.resolve("Kallax"), "Tool rack"),
-        ("items", inv.item_id("Dremmel"), "Rotary tool"),
+        ("places", inv.resolve("Kallax"), "Parts shelf, Tool rack"),
+        ("items", inv.item_id("Dremmel"), "Mini drill, Rotary tool"),
     ):
         fields = {"kind": kind, "identifier": identifier, "alias": alias}
         await manager.edit("add_alias", fields, "panel", manager.data["revision"])
     moved = await call("move", item="Rotary tool", mode="move", location="Tool rack B2")
     assert moved.data["changed"]
-    assert "Kallax, B2" in (await call("find", item="Rotary tool")).data["result"]
-    assert "Dremmel" in (await call("contents", location="Tool rack B2")).data["result"]
+    assert "Kallax, B2" in (await call("find", item="Mini drill")).data["result"]
+    assert (
+        "Dremmel" in (await call("contents", location="Parts shelf B2")).data["result"]
+    )
     assert len(manager.data["items"]) == 1 and len(manager.data["places"]) == 5
 
 

@@ -87,11 +87,11 @@ const styles=`
 }
 :host([data-mode="dark"]){color-scheme:dark}
 :host([data-mode="light"]){color-scheme:light}
-input::placeholder{color:var(--muted);opacity:1}
+input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
 option{background:var(--surface);color:var(--ink)}
-input,select,button,dialog{color-scheme:inherit}
+input,textarea,select,button,dialog{color-scheme:inherit}
 *{box-sizing:border-box}
-button,input,select{font:inherit;color:inherit}
+button,input,textarea,select{font:inherit;color:inherit}
 button{display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;border:0;background:none;border-radius:10px;padding:10px 14px;font-weight:600}
 button:hover{background:var(--hover)}
 button:disabled{opacity:.6;cursor:default}
@@ -124,7 +124,7 @@ nav button.active{color:var(--accent-ink);border-color:var(--accent)}
 button.primary{background:var(--accent);color:var(--on-accent)}
 button.primary:hover,#speech button:hover{background:color-mix(in srgb,var(--accent) 87%,black)}
 .secondary{border:1px solid var(--line);background:var(--surface)}
-select,input.field{border:1px solid var(--line);border-radius:10px;background:var(--surface);padding:10px 12px;min-width:0}
+select,input.field,textarea.field{border:1px solid var(--line);border-radius:10px;background:var(--surface);padding:10px 12px;min-width:0}
 #scope{max-width:230px;font-weight:500}
 #list{border:1px solid var(--line);background:var(--surface);border-radius:17px;overflow:hidden}
 .record,.head{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1.25fr) minmax(0,.95fr) 22px;gap:18px;width:100%;padding:16px 22px;align-items:center;text-align:left;font-weight:450;overflow-wrap:anywhere;border-radius:0}
@@ -157,7 +157,7 @@ label input,label select{font-weight:400}
 .spot .icon{margin-bottom:3px}
 #form .row:last-child{margin-top:14px;border-top:1px solid var(--line);padding-top:18px}
 .danger,#error{color:color-mix(in srgb,var(--error-color,#db4030) 65%,var(--ink))}
-#error{font-weight:550;margin-top:8px}
+#error{font-weight:550;margin-top:8px;overflow-wrap:anywhere}
 #delete-review{overflow-wrap:anywhere;line-height:1.5}
 #delete-review~:not(#error){display:none}
 #delete-review p{margin-top:12px}
@@ -228,6 +228,7 @@ summary{cursor:pointer}
 .alias-confirm,.alias-target{overflow-wrap:anywhere}
 .alias-target{margin:18px 0;padding:13px;background:var(--subtle);border-radius:12px}
 .alias-target .push{color:var(--accent-ink);font-size:14px}
+textarea[name="alias"]{resize:vertical;font-weight:400;min-height:5em}
 .alias-search{display:flex;gap:8px;margin:14px 0}
 .alias-search input{flex:1}
 #alias-options{max-height:min(40dvh,350px);overflow:auto;border:1px solid var(--line);border-radius:12px}
@@ -247,7 +248,7 @@ summary{cursor:pointer}
   .alias-search{flex-wrap:wrap}
   .alias-search input{flex-basis:180px}
   .alias-search select{flex:auto}
-  .alias-search input,.alias-search select,#form input[name="alias"]{font-size:16px}
+  .alias-search input,.alias-search select,#form [name="alias"]{font-size:16px}
 }
 @media(max-width:395px){nav{justify-content:space-between;gap:5px}nav button{padding-inline:0}}
 .type-heading{padding-block:6px}
@@ -861,15 +862,20 @@ class StoragePanel extends HTMLElement {
     if(!record)return this.pickAliasTarget();
     const target=item?record.name:this.path(owner);
     const adding=alias===undefined;
-    const action=adding?"Add":remove?"Remove":"Edit";
-    form.innerHTML=`<div class="top"><h2>${action} alias</h2>
+    const limit=16,available=Math.max(0,limit-record.aliases.length);
+    const hint=available>1?`Separate names with commas. Enter up to ${available} at once.`:
+      available?"You can add one more alias.":`All ${limit} aliases are in use. Remove one before adding another.`;
+    form.innerHTML=`<div class="top"><h2>${adding?"Add aliases":remove?"Remove alias":"Edit alias"}</h2>
       <button type="button" class="icon" id="close" title="Close">${glyph("close")}</button></div>
       <div class="title alias-target">${this.thumbnail(record,item?"package-variant-closed":"archive-outline",item)}
         <span><span class="sub">${item?"Item":"Location"}</span>${esc(target)}</span>
         ${adding?`<button type="button" id="change-target" class="push">Change</button>`:""}</div>
-      ${remove?`<p class="alias-confirm">Remove <strong>“${esc(alias)}”</strong> as an alias? The ${item?"item":"location"} and its other names will stay the same.</p>`:
+      ${adding?`<label>Aliases<textarea name="alias" class="field" rows="2" required autocomplete="off" aria-describedby="alias-hint"
+          placeholder="Another name, alternate spelling" ${available?"":"disabled"}></textarea></label>
+          <p id="alias-hint" class="muted">${hint}</p>`:
+        remove?`<p class="alias-confirm">Remove <strong>“${esc(alias)}”</strong> as an alias? The ${item?"item":"location"} and its other names will stay the same.</p>`:
         `<label>Alias<input name="alias" class="field" value="${esc(alias)}" autofocus required maxlength="120" autocomplete="off"></label>
-          <p class="muted">${adding?"Enter one other name or spelling to use with Assist.":"Only this voice search name will change."}</p>`}
+          <p class="muted">Only this voice search name will change.</p>`}
       <div id="error" role="alert"></div><div class="row">
         <button type="button" id="cancel" class="push" ${remove?"autofocus":""}>Cancel</button>
         <button type="submit" class="${remove?"danger secondary":"primary"}">${remove?"Remove alias":"Save alias"}</button>
@@ -880,7 +886,24 @@ class StoragePanel extends HTMLElement {
     const submit=form.querySelector('[type="submit"]');
     const input=form.elements.namedItem("alias");
     if(input){
-      input.oninput=()=>{submit.disabled=!input.value.trim()||input.value.trim()===alias};
+      input.oninput=()=>{
+        const error=this.$("#error");
+        error.textContent="";
+        if(!adding){
+          submit.disabled=!input.value.trim()||input.value.trim()===alias;
+          return;
+        }
+        const count=input.value.split(",").filter(s=>s.trim()).length;
+        submit.textContent=count>1?`Save ${count} aliases`:"Save alias";
+        submit.disabled=!count||count>available;
+        if(count>available)error.textContent=`Remove ${count-available} from this list to stay within ${limit} aliases.`;
+      };
+      if(adding)input.onkeydown=e=>{
+        if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){
+          e.preventDefault();
+          if(!submit.disabled)form.requestSubmit();
+        }
+      };
       input.oninput();
     }
     form.onsubmit=async event=>{

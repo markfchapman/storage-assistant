@@ -6,6 +6,8 @@ import re
 from contextlib import suppress
 from uuid import uuid4
 
+MAX_ALIASES = 16
+
 SMALL = [
     "zero",
     "one",
@@ -722,8 +724,8 @@ class Inventory:
             "name": title if records[identifier].get("area_id") else normal(title),
             "aliases": list(dict.fromkeys(normal(n) for n in aliases)),
         }
-        if len(fields["aliases"]) > 16:
-            raise Problem("Please use 16 aliases or fewer.")
+        if len(fields["aliases"]) > MAX_ALIASES:
+            raise Problem(f"Please use {MAX_ALIASES} aliases or fewer.")
         if kind == "places":
             self._check_storage(identifier)
             if parent and (
@@ -733,20 +735,17 @@ class Inventory:
             self._check_storage(parent)
             fields["parent"] = parent
 
-        def labels(entry):
-            return (
-                {item_key(n) for n in self.labels(entry)}
-                if kind == "items"
-                else self.labels(entry)
-            )
-
+        # Keep the submitted spelling so a conflict identifies the name to fix.
+        label_key = item_key if kind == "items" else key
+        proposed = {label_key(n): n for n in (fields["name"], *fields["aliases"])}
         for other_id, other in records.items():
-            if (
-                other_id != identifier
-                and (kind == "items" or other["parent"] == parent)
-                and labels(other) & labels(fields)
+            if other_id == identifier or (
+                kind == "places" and other["parent"] != parent
             ):
-                raise Problem("That name or alias is already in use.")
+                continue
+            for existing in self.labels(other):
+                if conflict := proposed.get(label_key(existing)):
+                    raise Problem(f'"{conflict}" is already in use.')
         record = records[identifier]
         if fields["aliases"] or "learned_aliases" in record:
             learned = {
@@ -767,7 +766,7 @@ class Inventory:
                 record.pop("photo", None)
 
     def edit_alias(self, kind, identifier, alias, replacement):
-        """Add, replace or remove one local alias without resubmitting the record."""
+        """Add a comma-separated batch, or change one existing local alias."""
         record = self.data[kind].get(identifier)
         if not record:
             raise Problem("That entry no longer exists. Refresh the inventory.")
@@ -782,26 +781,42 @@ class Inventory:
             record["aliases"].remove(alias)
             record.setdefault("learned_aliases", {}).pop(alias, None)
             return f'Removed "{alias}" from {title}.'
-        if "," in replacement:
+        if alias is not None and "," in replacement:
             raise Problem("Enter one alias without commas.")
-        new = name(replacement) if kind == "items" else location(replacement)
-        if new == alias:
-            raise Problem("Enter a different alias.")
-        normal = item_key if kind == "items" else key
+        parts = [s.strip() for s in replacement.split(",") if s.strip()]
+        if not parts:
+            raise Problem("Enter an alias.")
         others = [n for n in record["aliases"] if n != alias]
-        if normal(new) in {
-            normal(n) for n in self.labels({**record, "aliases": others})
-        }:
-            raise Problem("That name or alias is already in use.")
+        if len(others) + len(parts) > MAX_ALIASES:
+            raise Problem(f"Please use {MAX_ALIASES} aliases or fewer in total.")
+        normal = item_key if kind == "items" else key
+        parse = name if kind == "items" else location
+        used = {normal(n) for n in self.labels({**record, "aliases": others})}
+        additions = []
+        for index, part in enumerate(parts, 1):
+            try:
+                new = parse(part)
+            except Problem as err:
+                raise Problem(f"Alias {index} is invalid. {err}") from err
+            if new == alias:
+                raise Problem("Enter a different alias.")
+            normalized = normal(new)
+            if normalized in used:
+                raise Problem(f'"{new}" is already in use.')
+            used.add(normalized)
+            additions.append(new)
         learned = record.get("learned_aliases", {}).get(alias)
-        aliases = list(record["aliases"])
         if alias is None:
-            aliases.append(new)
+            others.extend(additions)
         else:
-            aliases[aliases.index(alias)] = new
-        self.edit(kind, identifier, record["name"], aliases, record.get("parent"))
+            others.insert(record["aliases"].index(alias), additions[0])
+        self.edit(kind, identifier, record["name"], others, record.get("parent"))
         if alias is None:
-            return f'Added "{new}" as an alias for {title}.'
+            if len(additions) == 1:
+                return f'Added "{additions[0]}" as an alias for {title}.'
+            return f"Added {len(additions)} aliases for {title}."
+
+        new = additions[0]
         if learned:
             record["learned_aliases"][new] = learned
         return f'Changed "{alias}" to "{new}" for {title}.'

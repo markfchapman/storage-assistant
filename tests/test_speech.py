@@ -720,7 +720,7 @@ async def learn_test_aliases(manager, say):
     return inv.item_id("Dremmel"), inv.resolve("Kallax")
 
 
-async def test_panel_adds_one_alias_at_a_time_with_learning_off(manager, say):
+async def test_panel_adds_single_aliases_with_learning_off(manager, say):
     iid, pid = await learn_test_aliases(manager, say)
     manager.options["allow_learn"] = False
     for kind, identifier, alias in (
@@ -747,6 +747,81 @@ async def test_panel_adds_one_alias_at_a_time_with_learning_off(manager, say):
     assert manager.data["places"] == before["places"]
 
 
+@pytest.mark.parametrize(
+    ("kind", "names"),
+    [
+        ("items", ["Rotary tool", "Mini drill", "Engraver"]),
+        ("places", ["Kalax", "Hobby rack", "Tool shelves"]),
+    ],
+)
+async def test_panel_batch_is_one_change_and_one_undo(manager, say, kind, names):
+    iid, pid = await learn_test_aliases(manager, say)
+    identifier = iid if kind == "items" else pid
+    before = deepcopy(manager.data)
+    fields = {
+        "kind": kind,
+        "identifier": identifier,
+        "alias": " , " + " ,  , ".join(names) + " , ",
+    }
+    message = await manager.edit("add_alias", fields, "panel", before["revision"])
+    assert "Added 3 aliases" in message
+    assert manager.data["revision"] == before["revision"] + 1
+    assert manager.data["history"][1:] == before["history"]
+    restarted = Manager(manager.store, deepcopy(manager.store.data))
+    inv = Inventory(restarted.data)
+    original = before[kind][identifier]
+    assert restarted.data[kind][identifier] == {
+        **original,
+        "aliases": [*original["aliases"], *names],
+    }
+    for alias in names:
+        if kind == "items":
+            assert inv.item_id(alias) == iid
+        else:
+            assert inv.resolve(alias + " B2") == inv.resolve("Kallax B2")
+    assert "Undone" in (await say("undo", "panel")).text
+    assert manager.data["items"] == before["items"]
+    assert manager.data["places"] == before["places"]
+
+
+async def test_panel_batch_rejects_all_on_conflict_or_invalid_name(manager, say):
+    iid, pid = await learn_test_aliases(manager, say)
+    await say("Store keys in Office")
+    inv = Inventory(manager.data)
+    before = deepcopy(manager.data)
+    for kind, identifier, raw, reason in [
+        ("items", iid, " , , ", "Enter an alias"),
+        ("items", iid, "Drill, DRILLS", "DRILLS"),
+        ("items", iid, "Drill, Dremel", "Dremel"),
+        ("items", iid, "Drill, Keys, Rotary tool", "Keys"),
+        ("items", iid, "Drill," + "x" * 121, "Alias 2"),
+        ("places", pid, "Shelf, the shelf", "shelf"),
+        ("places", inv.resolve("Kallax A1"), "Box, A two", "A2"),
+        ("places", inv.resolve("Office"), "Den, Study", "Study"),
+    ]:
+        fields = {"kind": kind, "identifier": identifier, "alias": raw}
+        with pytest.raises(Problem, match=reason):
+            await manager.edit("add_alias", fields, "panel", before["revision"])
+        assert manager.data == manager.store.data == before
+
+
+async def test_batch_limit_counts_learned_and_manual_aliases(manager, say):
+    _, pid = await learn_test_aliases(manager, say)
+    before = deepcopy(manager.data)
+    names = [f"Alternative {i}" for i in range(14)]
+    fields = {"kind": "places", "identifier": pid, "alias": ", ".join(names)}
+    with pytest.raises(Problem, match="16 aliases"):
+        await manager.edit(
+            "add_alias",
+            {**fields, "alias": fields["alias"] + ", Too many"},
+            "panel",
+            before["revision"],
+        )
+    assert manager.data == before
+    await manager.edit("add_alias", fields, "panel", before["revision"])
+    assert manager.data["places"][pid]["aliases"] == ["parts shelf", "Calax", *names]
+
+
 async def test_panel_checks_manual_aliases_and_managed_locations(manager, say):
     iid, pid = await learn_test_aliases(manager, say)
     await say("Store keys in Office")
@@ -754,7 +829,7 @@ async def test_panel_checks_manual_aliases_and_managed_locations(manager, say):
     office = inv.resolve("Office")
     before = deepcopy(manager.data)
     for kind, identifier, names in (
-        ("items", iid, ["  ", "a,b", "Dremmel", "DREMEL", "key", "x" * 121]),
+        ("items", iid, ["  ", " , ", "Dremmel", "DREMEL", "key", "x" * 121]),
         ("places", pid, ["the Kallax", "  Parts  SHELF ", "calax"]),
         ("places", office, ["Study"]),
         ("places", inv.resolve("Kallax A1"), ["A two"]),
