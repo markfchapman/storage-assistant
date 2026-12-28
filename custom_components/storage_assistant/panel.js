@@ -31,56 +31,82 @@ const art = `<svg class="art" viewBox="0 0 310 162" fill="none" aria-hidden="tru
   </g></svg>`;
 
 const styles=`
-:host{display:block;height:100%;overflow:auto;background:#f8f9f6;color:#193e36;font:15px/1.5 system-ui,sans-serif;--line:#dce4df;--green:#165449;--ink:#193e36;--muted:#596e68;--mdc-icon-size:21px;color-scheme:light}
+:host{
+  display:block;height:100%;overflow:auto;color-scheme:light dark;
+  --page:var(--primary-background-color,light-dark(#f8f9f6,#111));
+  --surface:var(--card-background-color,light-dark(white,#1c1c1c));
+  --line:var(--divider-color,light-dark(#dce4df,#ffffff26));
+  --ink:var(--primary-text-color,light-dark(#193e36,#e1e1e1));
+  --muted:var(--secondary-text-color,light-dark(#596e68,#adb7b5));
+  --accent:var(--primary-color,light-dark(#165449,#69cebc));
+  --on-accent:var(--text-primary-color,light-dark(white,#082820));
+  --accent-ink:color-mix(in srgb,var(--ink) 53%,var(--accent));
+  --tint:color-mix(in srgb,var(--accent) 11%,var(--surface));
+  --hover:color-mix(in srgb,var(--accent) 8%,var(--surface));
+  --subtle:color-mix(in srgb,var(--ink) 5%,var(--surface));
+  --warn:var(--warning-color,#ed9446);
+  --warn-ink:color-mix(in srgb,var(--ink) 52%,var(--warn));
+  --warn-bg:color-mix(in srgb,var(--warn) 14%,var(--surface));
+  --mdc-icon-size:21px;background:var(--page);color:var(--ink);
+  font:15px/1.5 var(--primary-font-family,system-ui,sans-serif);
+}
+@supports (color:contrast-color(blue)){
+  :host{--on-accent:contrast-color(var(--accent))}
+}
+:host([data-mode="dark"]){color-scheme:dark}
+:host([data-mode="light"]){color-scheme:light}
+input::placeholder{color:var(--muted);opacity:1}
+option{background:var(--surface);color:var(--ink)}
+input,select,button,dialog{color-scheme:inherit}
 *{box-sizing:border-box}
 button,input,select{font:inherit;color:inherit}
 button{display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;border:0;background:none;border-radius:10px;padding:10px 14px;font-weight:600}
-button:hover{background:#edf3ee}
+button:hover{background:var(--hover)}
 button:disabled{opacity:.6;cursor:default}
-:focus-visible{outline:3px solid #de834a;outline-offset:2px}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 header,.row,.bar,.title,.spot,.top{display:flex;align-items:center;gap:12px}
-header{padding:14px clamp(12px,4vw,60px);border-bottom:1px solid var(--line);background:white;font-size:18px;font-weight:680;letter-spacing:-.5px}
+header{padding:14px clamp(12px,4vw,60px);border-bottom:1px solid var(--line);background:var(--surface);font-size:18px;font-weight:680;letter-spacing:-.5px}
 header .actions{margin-left:auto;display:flex;gap:4px}
 header button,.icon{padding:9px}
 main{width:min(1120px,94%);margin:30px auto 60px}
-.hero{background:#e4efe6;border-radius:22px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:26px 36px;position:relative;overflow:hidden}
+.hero{background:var(--tint);border-radius:22px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:26px 36px;position:relative;overflow:hidden}
 .art{width:30%;max-height:176px;align-self:flex-end}
 h1,h2,p{margin:0}
 h1{font-size:clamp(26px,3.25vw,38px);line-height:1.15;letter-spacing:-1.45px;font-weight:700}
-.hero .row{margin:8px 0 19px;flex-wrap:wrap;gap:6px 16px;color:#41665d}
+.hero .row{margin:8px 0 19px;flex-wrap:wrap;gap:6px 16px;color:var(--ink)}
 .hero .row button{padding:0;text-decoration:underline;text-underline-offset:3px;font-weight:500}
 .intro{flex:1;min-width:0}
-#speech,.search{background:white;border:1px solid var(--line);border-radius:13px;display:flex;align-items:center;padding:3px 6px 3px 14px;gap:9px}
-#speech{max-width:600px;box-shadow:0 2px 4px #183b3010}
+#speech,.search{background:var(--surface);border:1px solid var(--line);border-radius:13px;display:flex;align-items:center;padding:3px 6px 3px 14px;gap:9px}
+#speech{max-width:600px;box-shadow:0 2px 4px rgb(0 0 0 / .08)}
 #speech input,.search input{border:0;background:none;padding:10px 0;min-width:0;width:100%;outline:none}
-#speech:focus-within,.search:focus-within{border-color:#34796c;box-shadow:0 0 0 2px #34796c33}
-#speech button{background:var(--green);color:white;border-radius:9px}
+#speech:focus-within,.search:focus-within{border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 24%,transparent)}
+#speech button{background:var(--accent);color:var(--on-accent);border-radius:9px}
 #reply{margin-top:9px;font-weight:550;overflow-wrap:anywhere}
 #reply:empty{display:none}
 nav{display:flex;gap:26px;align-items:center;flex-wrap:wrap;margin:24px 0 17px;border-bottom:1px solid var(--line)}
 nav button{border-radius:0;font-size:16px;border-bottom:3px solid transparent;color:var(--muted);padding:10px 2px 13px}
-nav button.active{color:var(--green);border-color:var(--green)}
+nav button.active{color:var(--accent-ink);border-color:var(--accent)}
 .bar{justify-content:space-between;flex-wrap:wrap;margin-bottom:18px;gap:10px}
 .search{width:min(340px,100%);font-size:14px}
 .bar .row{gap:8px;flex-wrap:wrap}
-button.primary{background:var(--green);color:white}
-button.primary:hover,#speech button:hover{background:#226e60}
-.secondary{border:1px solid #cad7cf;background:white}
-select,input.field{border:1px solid #ccd8d1;border-radius:10px;background:white;padding:10px 12px;min-width:0}
+button.primary{background:var(--accent);color:var(--on-accent)}
+button.primary:hover,#speech button:hover{background:color-mix(in srgb,var(--accent) 87%,black)}
+.secondary{border:1px solid var(--line);background:var(--surface)}
+select,input.field{border:1px solid var(--line);border-radius:10px;background:var(--surface);padding:10px 12px;min-width:0}
 #scope{max-width:230px;font-weight:500}
-#list{border:1px solid var(--line);background:white;border-radius:17px;overflow:hidden}
+#list{border:1px solid var(--line);background:var(--surface);border-radius:17px;overflow:hidden}
 .record,.head{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1.25fr) minmax(0,.95fr) 22px;gap:18px;width:100%;padding:16px 22px;align-items:center;text-align:left;font-weight:450;overflow-wrap:anywhere;border-radius:0}
-.record+.record{border-top:1px solid #e8ece8}
-.record:hover{background:#f3f8f4}
-.head{padding:12px 22px;color:var(--muted);font-size:12px;font-weight:650;background:#f0f4ef;letter-spacing:.4px}
+.record+.record{border-top:1px solid var(--line)}
+.record:hover{background:var(--hover)}
+.head{padding:12px 22px;color:var(--muted);font-size:12px;font-weight:650;background:var(--subtle);letter-spacing:.4px}
 h2{font-size:22px;line-height:1.25;letter-spacing:-.6px}
 .title{font-weight:650}
-.thumb{height:42px;width:42px;object-fit:cover;display:inline-grid;place-items:center;flex:none;border-radius:12px;background:#e6f1ec;color:#28715d}
-.thumb.peach{background:#faecdb;color:#aa5b28}
+.thumb{height:42px;width:42px;object-fit:cover;display:inline-grid;place-items:center;flex:none;border-radius:12px;background:var(--tint);color:var(--accent-ink)}
+.thumb.peach{background:var(--warn-bg);color:var(--warn-ink)}
 small,.muted,.sub{color:var(--muted);font-size:13px;font-weight:450}
 .sub{display:block}
 .cell>span{display:block}
-.flag{color:#8b4d15;background:#fdf0dd;padding:3px 8px;border-radius:8px;display:inline-block;font-size:13px;font-weight:550}
+.flag{color:var(--warn-ink);background:var(--warn-bg);padding:3px 8px;border-radius:8px;display:inline-block;font-size:13px;font-weight:550}
 .empty{text-align:center;padding:48px 16px;max-width:500px;margin:auto}
 .empty p{margin:8px auto 18px;color:var(--muted)}
 .empty .thumb{margin-bottom:12px;width:54px;height:54px}
@@ -88,22 +114,24 @@ small,.muted,.sub{color:var(--muted);font-size:13px;font-weight:450}
 .event+.event{border-top:1px solid var(--line)}
 .event .thumb{width:36px;height:36px}
 footer{display:flex;justify-content:space-between;align-items:center;margin-top:12px;color:var(--muted);font-size:13px}
-dialog{border:0;border-radius:20px;box-shadow:0 16px 70px #16332a33;color:var(--ink);background:white;padding:24px;width:min(600px,94vw);max-height:92dvh}
-dialog::backdrop{background:#0c292671}
+dialog{border:0;border-radius:20px;box-shadow:0 16px 70px rgb(0 0 0 / .28);color:var(--ink);background:var(--surface);padding:24px;width:min(600px,94vw);max-height:92dvh}
+dialog::backdrop{background:rgb(0 0 0 / .52)}
 .top{justify-content:space-between}
 label{display:flex;flex-direction:column;font-size:14px;font-weight:550;gap:5px;margin:12px 0}
 label input,label select{font-weight:400}
-.spot{background:#f4f7f4;border-radius:12px;padding:8px 10px;gap:6px;align-items:flex-end;margin:6px 0}
+.spot{background:var(--subtle);border-radius:12px;padding:8px 10px;gap:6px;align-items:flex-end;margin:6px 0}
 .spot label,.grid label{flex:1;min-width:0;margin:0}
 .spot label:nth-child(3){max-width:80px}
 .spot .icon{margin-bottom:3px}
 #form .row:last-child{margin-top:14px;border-top:1px solid var(--line);padding-top:18px}
-.danger,#error{color:#aa3826}
+.danger,#error{color:color-mix(in srgb,var(--error-color,#db4030) 65%,var(--ink))}
 #error{font-weight:550;margin-top:8px}
 .push{margin-left:auto}
-#notice{display:none;position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#163e39;color:#fff;border-radius:12px;box-shadow:0 6px 28px #193e3644;padding:12px 20px;z-index:10;max-width:85vw}
+#notice{display:none;position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--surface);border-radius:12px;box-shadow:0 6px 28px rgb(0 0 0 / .26);padding:12px 20px;z-index:10;max-width:85vw}
 #notice.show{display:block}
 .grid{margin:14px 0}
+.nested{flex-wrap:wrap;gap:6px}.nested button{padding:9px 10px}
+input[readonly]{background:var(--subtle)}
 .photo{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:15px 0}
 @media(max-width:780px){
 main{margin-top:16px}.hero{padding:20px}.art{display:none}.bar .search{width:100%}.bar .row{width:100%;justify-content:space-between}
@@ -176,6 +204,10 @@ class StoragePanel extends HTMLElement {
   $(query){return this.root.querySelector(query)}
   set hass(value){
     this.ha=value;
+    // Native controls should follow the HA profile, even when the OS differs.
+    const dark=value.themes?.darkMode;
+    const mode=dark==null?"auto":dark?"dark":"light";
+    if(this.dataset.mode!==mode)this.dataset.mode=mode;
     if(this.isConnected && !this.data)this.load();
   }
   connectedCallback(){
@@ -238,10 +270,13 @@ class StoragePanel extends HTMLElement {
     if(!this.data)return;
     const {items,places}=this.data;
     if(this.scope && this.scope!=="away" && !places[this.scope])this.scope="";
-    const n=Object.keys(items).length,m=Object.keys(places).length;
+    if(this.tab==="places" && !places[this.scope]?.area_id)this.scope="";
+    const n=Object.keys(items).length;
+    const rooms=Object.keys(places).filter(id=>places[id].area_id);
+    const m=Object.keys(places).length-rooms.length;
     const away=Object.values(items).filter(i=>i.spots.some(p=>p.at!==p.home)).length;
     this.paths=Object.keys(places).map(id=>[id,this.path(id)]).sort((a,b)=>a[1].localeCompare(b[1],undefined,{numeric:true}));
-    this.$("#counts").innerHTML=`<span>${n} item${n===1?"":"s"}</span><span>${m} location${m===1?"":"s"}</span><button id="away">${away} to put away</button>`;
+    this.$("#counts").innerHTML=`<span>${n} item${n===1?"":"s"}</span>${rooms.length?`<span>${rooms.length} room${rooms.length===1?"":"s"}</span>`:""}<span>${m} location${m===1?"":"s"}</span><button id="away">${away} to put away</button>`;
     this.$("#away").onclick=()=>this.changeTab("items","away");
     this.root.querySelectorAll("[data-tab]").forEach(b=>{
       b.classList.toggle("active",b.dataset.tab===this.tab);
@@ -249,12 +284,15 @@ class StoragePanel extends HTMLElement {
     });
     this.$("#q").placeholder={items:"Search items or locations",places:"Search locations",history:"Search changes"}[this.tab];
     const isItem=this.tab==="items";
+    const roomChoices=this.paths.filter(([id])=>places[id].area_id).map(([id,title])=>
+      `<option value="${esc(id)}">${esc(title)}</option>`).join("");
     this.$("#tools").innerHTML=this.tab==="history"?"":`
       ${isItem?`<select id="scope" aria-label="Filter by location"><option value="">All locations</option>
-      <option value="away">To put away</option>${this.options(this.scope)}</select>`:""}
+      <option value="away">To put away</option>${this.options(this.scope)}</select>`:
+        rooms.length?`<select id="scope" aria-label="Filter by room"><option value="">All rooms</option>${roomChoices}</select>`:""}
       <button id="create" class="primary">${glyph("plus")}Add ${isItem?"item":"location"}</button>`;
-    if(this.$("#create"))this.$("#create").onclick=()=>this.editor(this.tab);
-    if(isItem){
+    if(this.$("#create"))this.$("#create").onclick=()=>this.editor(this.tab,null,this.scope);
+    if(this.$("#scope")){
       this.$("#scope").value=this.scope;
       this.$("#scope").onchange=e=>{this.scope=e.target.value;this.drawList()};
     }
@@ -289,10 +327,11 @@ class StoragePanel extends HTMLElement {
       head=heading(["Location","Inside","Contents"]);
       for(const [id,path] of this.paths){
         const p=places[id];
-        if(!search([path,...p.aliases].join(" ")))continue;
+        if(this.scope && !this.contains(id,this.scope))continue;
+        if(!search([path,...p.aliases,...(p.area_aliases||[])].join(" ")))continue;
         const count=Object.values(items).filter(i=>i.spots.some(s=>this.contains(s.at,id))).length;
         rows.push(`<button class="record" data-id="${esc(id)}">
-          <span class="title">${this.thumbnail(p,p.parent?"archive-outline":"home-outline")}${esc(p.name)}</span>
+          <span class="title">${this.thumbnail(p,p.area_id?"home-outline":"archive-outline")}<span>${esc(p.name)}${p.area_id?`<span class="sub">Home Assistant room</span>`:""}</span></span>
           <span class="cell">${esc(this.path(p.parent)||"Home")}</span>
           <span class="cell muted">${count?count+(count===1?" item":" items"):"Empty"}</span>${glyph("chevron-right")}</button>`);
       }
@@ -314,7 +353,7 @@ class StoragePanel extends HTMLElement {
   guide(){
     const form=this.$("#form");
     const phrases=[
-      ["Store resistors in Kallax drawer D1","Create locations as you speak."],
+      ["Store resistors in Kallax drawer D1 in the office","Use a Home Assistant room and create storage locations inside it."],
       ["Store resistors in drawer D2","Say “move” to change the home or “add” to keep both."],
       ["Find resistors","Hear each current location and any different usual home."],
       ["Take the multimeter to the office","Record a temporary location."],
@@ -335,11 +374,12 @@ class StoragePanel extends HTMLElement {
     });
     this.$("dialog").showModal();
   }
-  editor(kind,id){
+  editor(kind,id,parent=""){
     const dialog=this.$("dialog"),form=this.$("#form");
     const isItem=kind==="items",record=this.data[kind][id]||{};
     const revision=this.data.revision;
-    const label=isItem?"item":"location";
+    const room=!!record.area_id;
+    const label=isItem?"item":room?"room":"location";
     if(isItem&&!this.paths.length){
       this.notify("Add the first location, then add your item.");
       return this.editor("places");
@@ -347,11 +387,14 @@ class StoragePanel extends HTMLElement {
     const close=()=>dialog.close();
     form.innerHTML=`<div class="top"><h2>${id?"Edit":"Add"} ${label}</h2>
       <button type="button" class="icon" id="close" title="Close">${glyph("close")}</button></div>
-      <label>Name<input class="field" name="title" autofocus required maxlength="120" placeholder="${isItem?"e.g. Spare keys":"e.g. Kitchen drawer"}" value="${esc(record.name)}"></label>
+      ${room?`<p class="muted">Room names are managed in Home Assistant under Areas.</p>`:""}
+      <label>Name<input class="field" name="title" ${room?"readonly":"autofocus required maxlength=120"} placeholder="${isItem?"e.g. Spare keys":"e.g. Kitchen drawer"}" value="${esc(record.name)}"></label>
+      ${room&&record.area_aliases?.length?`<p class="muted">Also known as ${esc(record.area_aliases.join(", "))}</p>`:""}
       <label>Other names for voice searches<input class="field" name="aliases" placeholder="Separate with commas" value="${esc(record.aliases?.join(", "))}"></label>
       ${isItem?`<div id="spots"></div><button type="button" id="another">${glyph("plus")}Another location</button>`:
-        `<label>Inside<select name="parent"><option value="">Home</option>${this.options(record.parent,id)}</select></label>
-        ${id?`<button type="button" id="contents">${glyph("magnify")}View contents</button>`:`
+        `${room?"":`<label>Inside<select name="parent"><option value="">Home</option>${this.options(id?record.parent:parent,id)}</select></label>`}
+        ${id?`<div class="row nested"><button type="button" id="child" class="secondary">${glyph("plus")}Add location here</button>
+          <button type="button" id="contents">${glyph("magnify")}View contents</button></div>`:`
           <details><summary>Create labelled compartments</summary>
           <div class="row grid">
           <label>Rows (A–Z)<input class="field" name="rows" type="number" min="1" max="26" placeholder="4"></label>
@@ -361,9 +404,10 @@ class StoragePanel extends HTMLElement {
       <button type="button" class="secondary" id="choose">${glyph("camera-outline")}Photo</button>
       <button type="button" id="remove-photo">Remove photo</button></div>
       <div id="error" role="alert"></div><div class="row">
-      ${id?`<button type="button" id="delete" class="danger">Delete</button>`:""}
+      ${id&&!room?`<button type="button" id="delete" class="danger">Delete</button>`:""}
       <button type="button" id="cancel" class="push">Cancel</button><button class="primary" type="submit">Save ${label}</button></div>`;
     this.$("#cancel").onclick=this.$("#close").onclick=close;
+    if(this.$("#child"))this.$("#child").onclick=()=>{close();this.editor("places",null,id)};
     if(this.$("#contents"))this.$("#contents").onclick=()=>{close();this.changeTab("items",id)};
     const addSpot=(spot={})=>{
       const div=document.createElement("div");
@@ -419,7 +463,7 @@ class StoragePanel extends HTMLElement {
       }catch(e){error.textContent=e.message||"Could not save changes"}
       finally{submit.disabled=false}
     };
-    if(id)this.$("#delete").onclick=()=>{
+    if(id&&!room)this.$("#delete").onclick=()=>{
       if(confirm("Delete "+record.name+" from Storage Assistant?"))apply("delete",{kind,identifier:id});
     };
     form.onsubmit=e=>{
@@ -432,7 +476,7 @@ class StoragePanel extends HTMLElement {
         home,at:data.getAll("at")[i]||home,qty:Number(data.getAll("qty")[i])||null
       }));
       else{
-        fields.parent=data.get("parent");
+        if(!room)fields.parent=data.get("parent");
         if(data.get("rows")||data.get("columns")){
           fields.rows=Number(data.get("rows"));fields.columns=Number(data.get("columns"));
           if(!fields.rows||!fields.columns){error.textContent="Enter both rows and columns.";return}

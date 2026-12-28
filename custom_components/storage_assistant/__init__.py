@@ -8,6 +8,7 @@ from homeassistant.components.http import StaticPathConfig
 from homeassistant.const import Platform
 from homeassistant.core import SupportsResponse
 from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN, PANEL, TITLE, VERSION
@@ -33,6 +34,20 @@ async def async_setup_entry(hass, entry):
     )
     manager = Manager(store, await store.async_load(), entry.options)
     entry.runtime_data = manager
+    registry = ar.async_get(hass)
+
+    async def sync_rooms(event=None):
+        await manager.sync_areas(
+            {
+                area.id: (area.name, sorted(area.aliases))
+                for area in registry.async_list_areas()
+            }
+        )
+
+    entry.async_on_unload(
+        hass.bus.async_listen(ar.EVENT_AREA_REGISTRY_UPDATED, sync_rooms)
+    )
+    await sync_rooms()
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     await panel_custom.async_register_panel(
         hass,

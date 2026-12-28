@@ -2,9 +2,9 @@
 
 Remember where you put things with Home Assistant Assist. Say **“Store resistors in Kallax drawer D1”** and later **“Find resistors.”** A single household inventory holds locations, quantities, photos and recent changes on your Home Assistant server.
 
-**Version 0.1.0** · English · Home Assistant Core 2026.12 or newer · Tested with Core 2026.12.3
+**Version 0.2.0** · English · Home Assistant Core 2026.12 or newer · Tested with Core 2026.12.3
 
-![Storage Assistant sidebar with example household items](docs/inventory.png)
+![Storage Assistant in dark mode showing rooms and storage locations](docs/inventory.png)
 
 ## Install with Marketplace
 
@@ -17,6 +17,8 @@ To [add the repository manually](https://www.home-assistant.io/integrations/mark
 3. Paste `https://github.com/markfchapman/storage-assistant` into **GitHub link** and select **Add**. If asked for the type, select **Integration**.
 4. Open **Storage Assistant**, select **Install**, review the version, and confirm. Restart Home Assistant if prompted.
 
+Already installed? When **Storage Assistant** appears under **Settings → Updates**, install the update, restart Home Assistant and reload the sidebar in your browser.
+
 ## Set up Assist
 
 1. Continue in the setup dialog. If it did not open, go to **Settings → Devices & services → Add integration** and choose **Storage Assistant**.
@@ -28,7 +30,17 @@ If Home Assistant handles a phrase before it reaches Storage Assistant, check yo
 
 ## Manual installation
 
-Download the installation ZIP named `storage-assistant-0.1.0.zip` from the [release page](https://github.com/markfchapman/storage-assistant/releases/latest) and extract it into your Home Assistant configuration directory. Check that `/config/custom_components/storage_assistant/manifest.json` exists. Restart Home Assistant and follow the setup steps above. Back up your configuration before replacing an existing installation.
+Download the installation ZIP named `storage-assistant-0.2.0.zip` from the [release page](https://github.com/markfchapman/storage-assistant/releases/latest) and extract it into your Home Assistant configuration directory. Check that `/config/custom_components/storage_assistant/manifest.json` exists. Restart Home Assistant and follow the setup steps above. Back up your configuration before replacing an existing installation.
+
+## Rooms and locations
+
+The **Locations** tab lists your Home Assistant areas as rooms. Select a room, then **Add location here** to create a cupboard or shelf inside it. Open the cupboard and repeat to add a drawer. For an existing cabinet, edit **Inside** to move it and all its contents into a room. Filter by room or choose **View contents** to see items anywhere inside it.
+
+Try **“Store resistors in Kallax drawer D1 in the office.”** With an Office area, this creates **Office → IKEA Kallax → drawer D1** as needed. Ask **“Find resistors”** or **“What's in the office?”** Home Assistant area aliases work in spoken commands. You can keep the same drawer name in different rooms.
+
+Room names come from Home Assistant. Storage Assistant links a matching top-level location by name, ignoring case, and keeps its contents, photos and local aliases. Renaming a room in Home Assistant updates the paths automatically. If you delete an area, a room with stored items, usual homes, child locations or local details stays in the inventory as a local location. Empty rooms disappear. Adding storage locations never changes your Home Assistant areas.
+
+The sidebar follows your active Home Assistant theme, including dark mode. You can switch themes without reloading the panel.
 
 ## Talking to Storage Assistant
 
@@ -101,7 +113,7 @@ Follow-ups use the same Assist conversation and device. They expire after four m
 
 ## Managing the inventory
 
-Open **Storage Assistant** in the sidebar with an administrator account. Search by name, alias or location, filter by things to put away, and select a row to edit. The **?** button shows voice examples. Create a location with rows and columns for a labelled grid of compartments. Four rows and four columns generate A1 through D4. Set the parent to place a cabinet in a room.
+Open **Storage Assistant** in the sidebar with an administrator account. Search by name, alias or location, filter by things to put away, and select a row to edit. The **?** button shows voice examples. Create a location with rows and columns for a labelled grid of compartments. Four rows and four columns generate A1 through D4. Use **Inside** to place a cabinet in a room.
 
 Photos are optional. The browser makes a small JPEG locally and the inventory stores the thumbnail. The download button exports the inventory, recent history and photos as JSON. Treat the file as private. The history holds the last 200 changes. The inventory lives in Home Assistant's `.storage/storage_assistant`. Include the configuration directory in backups. Removing the integration leaves the inventory available for reinstallation. The JSON export is for inspection and portability. Use a Home Assistant backup for restoration.
 

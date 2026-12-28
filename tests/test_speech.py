@@ -247,3 +247,62 @@ async def test_here_and_sibling(say, manager):
     assert "resistors" in (await say("What's in Kallax drawer D2")).text
     await say("Store tape in Zone One")
     assert "Zone One" in (await say("find tape")).text
+
+
+async def test_areas_adopt_only_matching_roots_and_keep_local_data(manager, say):
+    await say("Store 12 resistors in drawer D1 in office")
+    await say("Also store 3 resistors in drawer D1 in garage")
+    inv = Inventory(manager.data)
+    office = inv.resolve("office")
+    spots = deepcopy(inv.item("resistors")["spots"])
+    inv.edit("places", office, "office", ["Den"], photo="data:image/jpeg;base64,YQ==")
+    # A nested place with the same name as a new room remains separate.
+    inner = inv.add_place("Workshop", office)
+    areas = {"o": ("Office", ["Study"]), "w": ("Workshop", [])}
+    await manager.sync_areas(areas)
+    inv = Inventory(manager.data)
+    assert inv.resolve("study") == inv.resolve("den") == office
+    assert inv.places[office]["photo"] == "data:image/jpeg;base64,YQ=="
+    assert inv.places[inner]["parent"] == office
+    assert "area_id" not in inv.places[inner]
+    assert inv.item("resistors")["spots"] == spots
+    assert inv.resolve("D1 in the study") != inv.resolve("D1 in garage")
+    assert "include the room" in (await say("What's in D1?")).text
+    assert "resistors" in (await say("What's in the study?")).text
+    before = deepcopy(manager.data)
+    await manager.sync_areas(areas)
+    assert manager.data == before
+    await manager.sync_areas({"o": ("The Library", ["Reading room"])})
+    inv = Inventory(manager.data)
+    assert inv.resolve("the library") == inv.resolve("Reading room") == office
+    assert inv.resolve("Den") == office
+    assert not inv.place_matches("Study")
+    where = (await say("Find resistors")).text
+    assert "12 in The Library, drawer D1" in where and "3 in garage" in where
+    assert len(inv.places) == 5
+
+
+async def test_room_protection_and_detached_home(manager, say):
+    await manager.sync_areas({"a": ("Kitchen", []), "b": ("Office", [])})
+    await say("Store keys in Kitchen")
+    await say("Take keys to Office")
+    inv = Inventory(manager.data)
+    kitchen = inv.resolve("Kitchen")
+    office = inv.resolve("Office")
+    with pytest.raises(Problem, match="Home Assistant"):
+        inv.edit("places", kitchen, "Renamed", [])
+    with pytest.raises(Problem, match="Home Assistant"):
+        inv.edit("places", kitchen, "Kitchen", [], office)
+    with pytest.raises(Problem, match="Home Assistant"):
+        inv.delete("places", kitchen)
+    before = deepcopy(manager.data)
+    assert "Home Assistant" in (await say("Move Kitchen to the garage")).text
+    assert manager.data == before
+    await manager.sync_areas({})
+    inv = Inventory(manager.data)
+    assert inv.resolve("Kitchen") == kitchen and inv.resolve("Office") == office
+    assert all("area_id" not in p for p in inv.places.values())
+    assert "Office, usually in Kitchen" in (await say("Find keys")).text
+    assert "no recent" in (await say("Undo that")).text
+    await say("Put keys back")
+    assert "Kitchen" in (await say("Find keys")).text

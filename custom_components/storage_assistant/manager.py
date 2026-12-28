@@ -5,7 +5,7 @@ import time
 from copy import deepcopy
 from datetime import UTC, datetime
 
-from .inventory import Inventory, Problem, blank, key, name, new_id
+from .inventory import Inventory, Problem, blank, key, new_id
 from .speech import Dialogue, Reply, Session
 
 SESSION_SECONDS = 240
@@ -19,6 +19,19 @@ class Manager:
         self.lock = asyncio.Lock()
         self.sessions = {}
         self.undo = None
+
+    async def sync_areas(self, areas):
+        """Keep system room changes outside the household's undo history."""
+        async with self.lock:
+            draft = {**self.data, "places": deepcopy(self.data["places"])}
+            Inventory(draft).sync_areas(areas)
+            if draft["places"] == self.data["places"]:
+                return
+            draft["revision"] += 1
+            await self.store.async_save(draft)
+            self.data = draft
+            # Never restore removed or renamed rooms from an old snapshot.
+            self.undo = None
 
     async def commit(self, new, text, owner):
         now = datetime.now(UTC).isoformat(timespec="seconds")
@@ -97,7 +110,7 @@ class Manager:
             if command == "delete":
                 message = f"Removed {inv.delete(kind, identifier)}."
             elif command == "save":
-                title = name(fields["name"])
+                title = fields["name"]
                 parent = fields.get("parent") or None
                 created = not identifier
                 if created:

@@ -9,6 +9,7 @@ from homeassistant import bootstrap, loader
 from homeassistant.components import conversation, llm
 from homeassistant.components.http import HomeAssistantHTTP
 from homeassistant.core import Context, HomeAssistant
+from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import llm as llm_helpers
 from homeassistant.setup import async_setup_component
 
@@ -44,6 +45,8 @@ async def test_config_flow_and_agent(tmp_path, monkeypatch):
             hass,
         )
         assert await async_setup_component(hass, "conversation", {})
+        rooms = ar.async_get(hass)
+        office = rooms.async_create("Office", aliases={"Study"})
         flow = hass.config_entries.flow
         form = await flow.async_init("storage_assistant", context={"source": "user"})
         assert form["type"] == "form", form
@@ -84,6 +87,32 @@ async def test_config_flow_and_agent(tmp_path, monkeypatch):
                 "speech"
             ]
         )
+
+        # Exercise an actual registry, including async updates and a reload.
+        def linked(manager):
+            return {
+                p["area_id"]: p["name"]
+                for p in manager.data["places"].values()
+                if p.get("area_id")
+            }
+
+        assert linked(entry.runtime_data)[office.id] == "Office"
+        await speak("Store keys in top drawer in the study")
+        assert (
+            "Office, top drawer"
+            in (await speak("Find keys")).response.speech["plain"]["speech"]
+        )
+        garage = rooms.async_create("Garage")
+        rooms.async_update(office.id, name="Workshop")
+        await hass.async_block_till_done()
+        assert linked(entry.runtime_data)[garage.id] == "Garage"
+        assert (
+            "Workshop, top drawer"
+            in (await speak("Find keys")).response.speech["plain"]["speech"]
+        )
+        rooms.async_delete(garage.id)
+        await hass.async_block_till_done()
+        assert garage.id not in linked(entry.runtime_data)
         assert schema(hass, entry.options)({}) == dict(entry.options)
         fallback = await speak("Turn on the missing light")
         assert fallback.response.speech
@@ -110,6 +139,21 @@ async def test_config_flow_and_agent(tmp_path, monkeypatch):
         assert await hass.config_entries.async_reload(entry.entry_id)
         result = (await speak("Find resistors")).response.speech["plain"]["speech"]
         assert "D1" in result and "D2" in result
+        assert (
+            "Workshop" in (await speak("Find keys")).response.speech["plain"]["speech"]
+        )
+        rooms.async_delete(office.id)
+        await hass.async_block_till_done()
+        assert office.id not in linked(entry.runtime_data)
+        assert (
+            "Workshop, top drawer"
+            in (await speak("Find keys")).response.speech["plain"]["speech"]
+        )
+        unloaded = entry.runtime_data
         assert await hass.config_entries.async_unload(entry.entry_id)
+        revision = unloaded.data["revision"]
+        rooms.async_create("Hall")
+        await hass.async_block_till_done()
+        assert unloaded.data["revision"] == revision
     finally:
         await hass.async_stop()

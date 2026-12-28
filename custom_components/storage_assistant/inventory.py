@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from contextlib import suppress
 from uuid import uuid4
 
 SMALL = [
@@ -142,6 +143,43 @@ class Inventory:
         self.places = data["places"]
         self.items = data["items"]
 
+    def sync_areas(self, areas: dict[str, tuple[str, list[str]]]) -> None:
+        """Link HA areas to roots without changing IDs or moving existing contents."""
+        linked = {p["area_id"]: pid for pid, p in self.places.items() if "area_id" in p}
+        used = {p["parent"] for p in self.places.values()}
+        for item in self.items.values():
+            for spot in item["spots"]:
+                used.update((spot["at"], spot["home"]))
+
+        for area_id in linked.keys() - areas.keys():
+            pid = linked[area_id]
+            p = self.places[pid]
+            # Keep removed rooms as ordinary locations if the user has data there.
+            if pid in used or p["aliases"] or p.get("photo"):
+                p.pop("area_id")
+                p.pop("area_aliases", None)
+            else:
+                del self.places[pid]
+
+        for area_id, (title, aliases) in areas.items():
+            pid = linked.get(area_id)
+            if not pid:
+                # Only adopt a unique root with the same name. An alias or a
+                # similarly named drawer inside another room isn't a match.
+                roots = [
+                    k
+                    for k, p in self.places.items()
+                    if not p["parent"]
+                    and not p.get("area_id")
+                    and key(p["name"]) == key(title)
+                ]
+                if len(roots) == 1:
+                    pid = roots[0]
+                else:
+                    pid = new_id()
+                    self.places[pid] = {"parent": None, "aliases": []}
+            self.places[pid].update(name=title, area_id=area_id, area_aliases=aliases)
+
     def path(self, pid):
         parts = []
         while pid:
@@ -176,7 +214,14 @@ class Inventory:
 
     @staticmethod
     def labels(record):
-        return {key(n) for n in [record["name"], *record["aliases"]]}
+        labels = {key(record["name"]), *(key(n) for n in record["aliases"])}
+        if record.get("area_id"):
+            # Areas keep their original display names. Match them using the
+            # same spoken form as a local location (e.g. "The Office").
+            for title in [record["name"], *record.get("area_aliases", [])]:
+                with suppress(Problem):
+                    labels.add(key(location(title)))
+        return labels
 
     def place_matches(self, text, parent=None):
         target = key(location(text))
@@ -326,9 +371,15 @@ class Inventory:
         records = self.items if kind == "items" else self.places
         if identifier not in records:
             raise Problem("That entry no longer exists.")
+        if records[identifier].get("area_id") and (
+            parent or title != records[identifier]["name"]
+        ):
+            raise Problem(
+                "Rename rooms in Home Assistant. Only storage locations can be moved."
+            )
         normal = name if kind == "items" else location
         fields = {
-            "name": normal(title),
+            "name": title if records[identifier].get("area_id") else normal(title),
             "aliases": list(dict.fromkeys(normal(n) for n in aliases)),
         }
         if len(fields["aliases"]) > 16:
@@ -370,6 +421,8 @@ class Inventory:
         records = self.items if kind == "items" else self.places
         if identifier not in records:
             raise Problem("That entry no longer exists.")
+        if records[identifier].get("area_id"):
+            raise Problem("Manage this room in Home Assistant's area settings.")
         if kind == "places" and (
             len(self.descendants(identifier)) > 1
             or any(
