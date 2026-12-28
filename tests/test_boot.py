@@ -184,8 +184,48 @@ async def test_config_flow_and_agent(tmp_path, monkeypatch):
             llm_helpers.LLM_API_ASSIST,
         )
         assert any(t.name == "storage_assistant__find" for t in tools.tools)
+
+        # Exercise the same Device control API used by OpenAI Conversation.
+        manager.options = {
+            "fallback": "conversation.test",
+            "allow_add": True,
+            "allow_locations": True,
+        }
+        ai_context = llm_helpers.LLMContext(
+            platform="openai_conversation",
+            context=Context(),
+            language="en",
+            assistant="conversation",
+            device_id=device.id,
+            agent_id="conversation.test",
+        )
+        api = await llm_helpers.async_get_api(
+            hass, llm_helpers.LLM_API_ASSIST, ai_context
+        )
+        names = {t.name for t in api.tools if t.name.startswith("storage_assistant__")}
+        assert names == {
+            "storage_assistant__store",
+            "storage_assistant__create_location",
+        }
+        call = llm_helpers.ToolInput(
+            tool_name="storage_assistant__store",
+            tool_args={
+                "item": "soldering tips",
+                "location": "Kallax B2",
+                "quantity": 7,
+            },
+        )
+        saved = await api.async_call_tool(call)
+        assert not saved.error and saved.data["changed"], saved
+        assert "Workshop" in saved.data["result"]
+        manager.options["allow_add"] = False
+        assert (await api.async_call_tool(call)).error
         manager.options = old
         assert await hass.config_entries.async_reload(entry.entry_id)
+        assert (
+            "7 soldering tips"
+            in (await speak("Find soldering tips")).response.speech["plain"]["speech"]
+        )
         result = (await speak("Find resistors")).response.speech["plain"]["speech"]
         assert "D1" in result and "D2" in result
         assert (

@@ -18,7 +18,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
 def speaker_area(hass, user_input):
     """Use the satellite's area override, then the device's effective area."""
     area_id = None
-    if user_input.satellite_id and (
+    if getattr(user_input, "satellite_id", None) and (
         satellite := er.async_get(hass).async_get(user_input.satellite_id)
     ):
         area_id = er.async_get_effective_area_id(hass, satellite)

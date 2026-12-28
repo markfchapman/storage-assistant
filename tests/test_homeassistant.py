@@ -14,7 +14,7 @@ from homeassistant.helpers import llm as ai
 
 from custom_components import storage_assistant as component
 from custom_components.storage_assistant import config_flow, llm
-from custom_components.storage_assistant.const import DOMAIN
+from custom_components.storage_assistant.const import AI_PERMISSIONS, DOMAIN
 from custom_components.storage_assistant.conversation import StorageAgent
 
 pytestmark = pytest.mark.asyncio
@@ -53,7 +53,9 @@ async def test_agent(tmp_path, monkeypatch):
         subentries_data=(),
     )
     try:
-        assert config_flow.schema(hass, options)({}) == options
+        defaults = config_flow.schema(hass, options)({})
+        assert defaults == {**dict.fromkeys(AI_PERMISSIONS, False), **options}
+        assert all(not config_flow.schema(hass, {})({})[k] for k in AI_PERMISSIONS)
         assert await component.async_setup_entry(hass, entry)
         ctx = Context()
         result = await hass.services.async_call(

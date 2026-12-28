@@ -1,0 +1,246 @@
+"""Exercise scoped Assist tools locally without a model, microphone or network."""
+
+import asyncio
+from copy import deepcopy
+from dataclasses import replace
+from unittest.mock import AsyncMock
+
+import probatio as vol
+import pytest
+import pytest_asyncio
+from homeassistant.components import conversation
+from homeassistant.core import Context, HomeAssistant
+from homeassistant.helpers import llm as ai
+from homeassistant.helpers.chat_session import ChatSession
+
+from custom_components.storage_assistant import ai_inventory, llm
+from custom_components.storage_assistant.const import AI_PERMISSIONS, DOMAIN
+from custom_components.storage_assistant.inventory import Inventory
+from custom_components.storage_assistant.manager import Manager
+
+pytestmark = pytest.mark.asyncio
+AGENT = "conversation.openai_conversation"
+
+
+@pytest_asyncio.fixture
+async def setup(tmp_path):
+    hass = HomeAssistant(str(tmp_path))
+    options = {**dict.fromkeys(AI_PERMISSIONS, True), "fallback": AGENT}
+    manager = Manager(AsyncMock(), None, options)
+    hass.data[DOMAIN] = manager
+    context = ai.LLMContext(
+        platform="openai_conversation",
+        context=Context(user_id="mark"),
+        language="en",
+        assistant="conversation",
+        device_id=None,
+        agent_id=AGENT,
+    )
+    tools = llm.async_get_tools(hass, context, ai.LLM_API_ASSIST)
+    by_action = {t.action: t for t in tools.tools}
+
+    async def call(action, ctx=context, **kwargs):
+        tool = by_action[action]
+        request = ai.ToolInput(tool_name=tool.name, tool_args=kwargs)
+        return await tool.async_call(hass, request, ctx)
+
+    try:
+        yield hass, manager, context, call
+    finally:
+        await hass.async_stop()
+
+
+async def test_discovery_and_authorisation(setup):
+    hass, manager, ctx, call = setup
+    enabled = llm.async_get_tools(hass, ctx, ai.LLM_API_ASSIST)
+    assert {t.permission for t in enabled.tools} == set(AI_PERMISSIONS)
+    for t in enabled.tools:
+        schema = vol.to_openapi(
+            t.parameters,
+            custom_serializer=ai.selector_serializer,
+            openapi_version="3.1.0",
+        )
+        assert schema["type"] == "object"
+        assert t.annotations.read_only == (t.permission == "allow_lookup")
+        assert t.name.startswith("storage_assistant__") and t.integration == DOMAIN
+        assert not t.annotations.open_world
+    assert not llm.async_get_tools(hass, ctx, ai.LLM_API_HOME_ASSISTANT)
+    for other in (
+        replace(ctx, agent_id="conversation.other"),
+        replace(ctx, assistant="ai_task"),
+        replace(ctx, agent_id=None),
+    ):
+        assert not llm.async_get_tools(hass, other, ai.LLM_API_ASSIST)
+        assert (await call("store", other, item="keys", location="shed")).error
+    for permission in AI_PERMISSIONS:
+        manager.options = {"fallback": AGENT, permission: True}
+        tools = llm.async_get_tools(hass, ctx, ai.LLM_API_ASSIST)
+        assert {t.name for t in tools.tools} == {
+            t.name for t in enabled.tools if t.permission == permission
+        }
+    manager.options = {"fallback": AGENT}
+    assert not llm.async_get_tools(hass, ctx, ai.LLM_API_ASSIST)
+    for t in enabled.tools:
+        res = await call(t.action)
+        assert res.error and "not enabled" in res.data["error"]
+    assert manager.data["revision"] == 0
+
+
+async def test_store_and_relocate(setup):
+    _, manager, _, call = setup
+    await manager.sync_areas({"o": ("Office", []), "g": ("Garage", [])})
+    assert (
+        await call(
+            "create_location",
+            location="Parts Rack in Office",
+            rows=7,
+            columns=5,
+            letters_across=True,
+        )
+    ).data["changed"]
+    assert len(manager.data["places"]) == 38
+    manager.options["allow_locations"] = False
+    assert (
+        await call("store", item="resistors", location="Parts Rack D1", quantity=5)
+    ).data["changed"]
+    saved = deepcopy(manager.data)
+    assert not (
+        await call("store", item="resistors", location="Parts Rack D1", quantity=999)
+    ).data["changed"]
+    assert (await call("store", item="keys", location="drawer in Garage")).error
+    assert (
+        await call("move", item="resistors", mode="move", location="Unassigned")
+    ).error
+    assert (await call("store", item="resistors", location="E7")).data["ask_user"]
+    assert saved == manager.data
+    assert (await call("move", item="resistors", mode="take", location="Garage")).data[
+        "changed"
+    ]
+    assert (
+        "usually in Office, Parts Rack, D1"
+        in (await call("find", item="resistors")).data["result"]
+    )
+    assert "back to Office" in (await call("away")).data["result"]
+    assert (await call("move", item="resistors", mode="return")).data["changed"]
+    assert (await call("move", item="resistors", mode="move", location="E7")).data[
+        "changed"
+    ]
+    assert (
+        await call(
+            "store", item="resistors", location="B1", additional=True, quantity=4
+        )
+    ).data["changed"]
+    assert "resistors" in (await call("contents", location="Office")).data["result"]
+    assert (await call("move", item="resistors", mode="take", location="Garage")).data[
+        "ask_user"
+    ]
+    assert (await call("set_quantity", item="resistors", quantity=14)).error
+    assert (
+        await call("set_quantity", item="resistors", quantity=14, location="B1")
+    ).data["changed"]
+    assert (
+        await call(
+            "move", item="resistors", mode="move", location="A1", from_location="B1"
+        )
+    ).data["changed"]
+    result = (await call("find", item="resistors")).data["result"]
+    assert (
+        "14 in Office, Parts Rack, A1" in result
+        and "5 in Office, Parts Rack, E7" in result
+    )
+
+
+async def test_write_boundaries_and_concurrent_delivery(setup):
+    _, manager, _, call = setup
+    await asyncio.gather(
+        *(call("store", item="keys", location="drawer") for _ in range(3))
+    )
+    assert manager.data["revision"] == 1
+    before = deepcopy(manager.data)
+    for action, args in (
+        ("move", dict(mode="remove", location="drawer")),
+        ("move", dict(mode="move", location="shelf", quantity=4)),
+        ("set_quantity", dict(quantity=0)),
+        ("set_quantity", dict(quantity=-1)),
+        ("set_quantity", dict(quantity=True)),
+        ("set_quantity", dict(quantity=1000000000)),
+        ("delete", dict(confirmed=True)),
+        ("delete", {}),
+        ("store", dict(location="   ")),
+        ("store", dict(location="drawer", command="remove keys from drawer")),
+    ):
+        assert (await call(action, item="keys", **args)).error, (action, args)
+    assert (await call("create_location", location="Boxes", columns=40, rows=2)).error
+    assert (await call("store", item="spare", location="here")).error
+    manager.options["allow_lookup"] = False
+    manager.options["allow_move"] = False
+    assert (await call("find", item="keys")).error
+    assert (
+        "drawer"
+        not in (await call("store", item="keys", location="garage")).data["result"]
+    )
+    assert manager.data == before
+
+
+async def test_deletion_needs_the_next_real_user_turn(setup, monkeypatch):
+    hass, manager, ctx, call = setup
+    await call("store", item="keys", location="drawer")
+    await call("store", item="keys", location="shed", additional=True)
+    await call("store", item="batteries", location="garage")
+    session = ChatSession(conversation_id="c1")
+
+    async def turn(text, item="keys", context=ctx, chat=session):
+        message = conversation.ConversationInput(
+            text=text,
+            conversation_id=chat.conversation_id,
+            context=context.context,
+            agent_id=context.agent_id,
+            language="en",
+            device_id=context.device_id,
+            satellite_id=None,
+        )
+        with conversation.async_get_chat_log(hass, chat, message) as log:
+            result = await call("delete", context, item=item)
+            if result.data.get("ask_user"):
+                repeated = await call("delete", context, item=item)
+                assert repeated.data["ask_user"] and not repeated.data["changed"]
+                log.async_add_assistant_content_without_tools(
+                    conversation.AssistantContent(
+                        agent_id=AGENT, content=result.data["result"]
+                    )
+                )
+                assert log.continue_conversation
+            return result
+
+    ask = "Delete keys"
+    confirm = "Confirm delete keys"
+    assert (await turn(confirm)).error
+    result = await turn(ask)
+    assert "all 2 locations" in result.data["result"]
+    assert (await turn(confirm, chat=ChatSession(conversation_id="other"))).error
+    assert (
+        await turn(
+            confirm, context=replace(ctx, context=Context(user_id="someone_else"))
+        )
+    ).error
+    await turn(ask)
+    assert (await turn(confirm, context=replace(ctx, device_id="other_speaker"))).error
+    await turn(ask)
+    assert "cancelled" in (await turn("cancel")).data["result"]
+    assert (await turn(confirm)).error
+    await turn(ask)
+    assert (await turn("Confirm delete batteries", item="batteries")).error
+    await turn(ask)
+    assert not (await turn("yes")).data["changed"]
+    now = ai_inventory.monotonic()
+    monkeypatch.setattr(ai_inventory, "monotonic", lambda: now + 121)
+    assert (await turn(confirm)).error
+    await turn(ask)
+    await call("set_quantity", item="batteries", quantity=6)
+    assert (await turn(confirm)).error
+    assert len(manager.data["items"]) == 2
+    await turn(ask)
+    result = await turn("Confirm delete keys.")
+    assert result.data["changed"] and len(manager.data["items"]) == 1
+    assert Inventory(manager.data).item("batteries")["spots"][0]["qty"] == 6
+    assert (await turn(confirm)).error

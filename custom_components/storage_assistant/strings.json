@@ -3,14 +3,25 @@
   "config": {
     "step": {
       "user": {
-        "title": "Voice settings",
-        "description": "To save items by voice, open Settings → Voice assistants and select Storage Assistant as your speaker's conversation agent. Choose who handles other questions below, for example OpenAI Conversation.",
+        "title": "Voice and AI permissions",
+        "description": "Keep your chosen agent as the conversation agent in Assist. Enable Device control in its AI tools. These permissions apply to everyone who can use that agent. Inventory names, locations and counts may go to its provider. Leave write permissions off for read-only access.",
         "data": {
-          "fallback": "Agent for other requests",
-          "allow_lookup": "Allow inventory searches by the selected AI agent"
+          "fallback": "Conversation agent",
+          "allow_lookup": "Search inventory",
+          "allow_add": "Add items",
+          "allow_locations": "Create locations",
+          "allow_move": "Move items",
+          "allow_quantity": "Change quantities",
+          "allow_delete": "Delete items with confirmation"
         },
         "data_description": {
-          "allow_lookup": "Optional and read-only. With Device control enabled, the AI agent can search item names and locations. Queries and results may go to its provider. Storage Assistant can save items with this setting off."
+          "fallback": "Only this agent gets the enabled tools. It also handles other questions if you use Storage Assistant as your main agent.",
+          "allow_lookup": "Find items, check the contents of locations and list things to put away.",
+          "allow_add": "Record new items and additional batches, including initial counts. Choose Create locations too if you want to use new locations by voice.",
+          "allow_locations": "Create storage locations and compartment grids, including during an add or move. Home Assistant areas are unchanged.",
+          "allow_move": "Move a batch permanently, take it somewhere temporarily or return it home.",
+          "allow_quantity": "Set a positive count for an existing batch. This cannot remove the item.",
+          "allow_delete": "Remove a whole item from every location. Requires a separate spoken or typed confirmation in the same conversation within two minutes."
         }
       }
     },
@@ -21,14 +32,25 @@
   "options": {
     "step": {
       "init": {
-        "title": "Voice settings",
-        "description": "To save items by voice, open Settings → Voice assistants and select Storage Assistant as your speaker's conversation agent. Choose who handles other questions below, for example OpenAI Conversation.",
+        "title": "Voice and AI permissions",
+        "description": "Keep your chosen agent as the conversation agent in Assist. Enable Device control in its AI tools. These permissions apply to everyone who can use that agent. Inventory names, locations and counts may go to its provider. Leave write permissions off for read-only access.",
         "data": {
-          "fallback": "Agent for other requests",
-          "allow_lookup": "Allow inventory searches by the selected AI agent"
+          "fallback": "Conversation agent",
+          "allow_lookup": "Search inventory",
+          "allow_add": "Add items",
+          "allow_locations": "Create locations",
+          "allow_move": "Move items",
+          "allow_quantity": "Change quantities",
+          "allow_delete": "Delete items with confirmation"
         },
         "data_description": {
-          "allow_lookup": "Optional and read-only. With Device control enabled, the AI agent can search item names and locations. Queries and results may go to its provider. Storage Assistant can save items with this setting off."
+          "fallback": "Only this agent gets the enabled tools. It also handles other questions if you use Storage Assistant as your main agent.",
+          "allow_lookup": "Find items, check the contents of locations and list things to put away.",
+          "allow_add": "Record new items and additional batches, including initial counts. Choose Create locations too if you want to use new locations by voice.",
+          "allow_locations": "Create storage locations and compartment grids, including during an add or move. Home Assistant areas are unchanged.",
+          "allow_move": "Move a batch permanently, take it somewhere temporarily or return it home.",
+          "allow_quantity": "Set a positive count for an existing batch. This cannot remove the item.",
+          "allow_delete": "Remove a whole item from every location. Requires a separate spoken or typed confirmation in the same conversation within two minutes."
         }
       }
     }

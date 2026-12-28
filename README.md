@@ -4,7 +4,7 @@
 
 Remember where you put things with Home Assistant Assist. Say **“Store resistors in Parts Rack drawer D1”** and later **“Find resistors.”** A single household inventory holds locations, quantities, photos and recent changes on your Home Assistant server.
 
-**Version 0.4.1** · English · Home Assistant Core 2026.12 or newer · Tested with Core 2026.12.3
+**Version 0.5.0** · English · Home Assistant Core 2026.12 or newer · Tested with Core 2026.12.3
 
 ![Storage Assistant in dark mode showing rooms and storage locations](docs/inventory.png)
 
@@ -23,31 +23,39 @@ Already installed? Open **Marketplace → Installed → Storage Assistant**. Sel
 
 ## Set up Assist
 
-1. Continue in the setup dialog. If it did not open, go to **Settings → Devices & services → Add integration** and choose **Storage Assistant**.
-2. Choose the conversation agent you normally use for other questions, such as **OpenAI Conversation** or **Home Assistant**. You can change this later in the integration options.
-3. Under **Settings → Voice assistants**, edit your existing English assistant. Change its **conversation agent** to **Storage Assistant**. Keep your speech recognition, voice, language and wake word. Check that the speaker uses this assistant.
-4. Try **“Store test keys in the hall drawer”**, then **“Find test keys”**. Say **“Remove test keys from the hall drawer”** to remove the test record. You can also type these commands in Assist or the Storage Assistant sidebar.
+Add **Storage Assistant** under **Settings → Devices & services → Add integration** if the setup dialog did not open automatically. You can change the permissions at any time.
 
-If Home Assistant handles a phrase before it reaches Storage Assistant, check your sentence automations and the **Prefer handling commands locally** setting. [Sentence triggers take precedence](https://www.home-assistant.io/triggers/conversation/). The sidebar command box sends a sentence directly to the inventory and never invokes the fallback agent.
+### Keep ChatGPT as the main assistant
 
-### Check the voice connection
+1. Go to **Settings → Voice assistants** and edit the assistant used by your speaker. Keep **OpenAI Conversation** as its conversation agent. Leave your wake word, voice and speech recognition as they are.
+2. Open [Agent settings → AI tools](https://www.home-assistant.io/voice_control/assist_create_open_ai_personality/) and select **Device control**. Leave the administrator-only **Home Assistant** tool set off for speakers.
+3. Go to **Settings → Devices & services → Storage Assistant** and open the configuration cog. Select the **same conversation agent**. Enable **Search inventory**, **Add items** and **Create locations** to store things in new places by voice. Enable **Move items** to relocate them.
+4. Save and start a fresh Assist conversation. Say **“Store resistors in Parts Rack D1”**, then **“Find resistors.”** The first command can create the item. You do not need to enter it in the sidebar first.
 
-Say **“Storage Assistant status”** to the speaker. Storage Assistant should say it is ready to store and find items and tell you the assigned room, if available. This check leaves the inventory unchanged. Running it in the sidebar tests the local integration only.
+All permissions start off on a new installation. Upgrades keep the previous search setting and leave all write permissions off. Each switch works independently.
 
-If you hear that the assistant can only look up locations, check these two settings.
-
-| Setting | Choose |
+| Permission | What the selected agent can do |
 | --- | --- |
-| **Settings → Voice assistants** → assistant used by your speaker → **Conversation agent** | **Storage Assistant** |
-| **Settings → Devices & services → Storage Assistant** → configuration options → **Agent for other requests** | Your usual agent, such as **OpenAI Conversation** |
+| Search inventory | Find items and counts, check the contents of a location and list things to put away. |
+| Add items | Record a new item or another batch with an optional initial count. If the item is already elsewhere, the agent receives a follow-up question. |
+| Create locations | Create storage locations and compartment grids, including missing locations during an add or move. Leave this off to restrict those operations to existing locations. |
+| Move items | Move a batch to a new home, take it somewhere temporarily or put it back. |
+| Change quantities | Set a positive count for an existing batch. Specify which location if there are several. |
+| Delete items with confirmation | Delete an entire item from every location after a separate confirmation. |
 
-The optional AI search tool is read-only. Leave it off if you only want Storage Assistant to handle inventory. Your wake word, speech recognition and voice can stay the same.
+For deletion, say the requested phrase, for example **“Confirm delete resistors”**, as the very next message in the same conversation on the same device within two minutes. A simple “yes” cannot delete anything. An intervening inventory change cancels the request.
 
-Try **“Add an item”**. Answer with the item name, then the location. You can also say **“Can you store resistors in Parts Rack D1?”** in one sentence. If the speaker still hands the request to another agent, use **Settings → Voice assistants → ⋮ → Debug** next to that assistant and [check the transcript and agent for the latest run](https://www.home-assistant.io/voice_control/troubleshooting/).
+If ChatGPT says it can only look things up, check **Add items**, the selected agent and **Device control** above. Start a new conversation after changing permissions so Assist refreshes the list of tools. To check the transcript and agent, open **Settings → Voice assistants → ⋮ → Debug** for that assistant. [Sentence triggers](https://www.home-assistant.io/triggers/conversation/) and **Prefer handling commands locally** can intercept a request before it reaches the agent.
+
+### Use Storage Assistant as the main agent
+
+For local handling of the English commands below, choose **Storage Assistant** as the conversation agent under **Settings → Voice assistants**. The agent selected in the integration settings handles other questions. Leave the AI permissions off if only the local agent should manage your inventory.
+
+Say **“Storage Assistant status”** to check the connection and assigned room in this mode. Try **“Add an item”** and answer with the item name, then the location. The sidebar command box always uses local handling and bypasses the speaker.
 
 ## Manual installation
 
-Download the installation ZIP named `storage-assistant-0.4.1.zip` from the [release page](https://github.com/markfchapman/storage-assistant/releases/latest) and extract it into your Home Assistant configuration directory. Check that `/config/custom_components/storage_assistant/manifest.json` exists. Restart Home Assistant and follow the setup steps above. Back up your configuration before replacing an existing installation.
+Download the installation ZIP named `storage-assistant-0.5.0.zip` from the [release page](https://github.com/markfchapman/storage-assistant/releases/latest) and extract it into your Home Assistant configuration directory. Check that `/config/custom_components/storage_assistant/manifest.json` exists. Restart Home Assistant and follow the setup steps above. Back up your configuration before replacing an existing installation.
 
 ## Rooms and locations
 
@@ -55,7 +63,7 @@ Open **Storage Assistant → Locations** to browse your Home Assistant areas. Ch
 
 ### Use the speaker's room
 
-Assign the voice device to its room in Home Assistant. Storage Assistant uses the area of the Assist satellite, including an area inherited from its device. When Assist only supplies the device, its area is used. A named room or room alias takes priority.
+Assign the voice device to its room in Home Assistant. AI tools use the area of the device supplied by Assist. The local Storage Assistant agent also checks the Assist satellite's own area first. An explicitly named room or room alias takes priority.
 
 - In the office, say **“Store resistors in Parts Rack D1.”** The speaker's area supplies **Office**.
 - Say **“Store fuses in Parts Rack D1 in the garage”** to choose another room.
@@ -82,6 +90,8 @@ Room names and voice aliases come from Home Assistant. Storage Assistant links a
 The sidebar follows your active Home Assistant theme, including dark mode. You can switch themes without reloading the panel.
 
 ## Talking to Storage Assistant
+
+The local agent and sidebar support the full set of commands below. With an AI agent, the available commands depend on the enabled tools. Use the sidebar or local agent for tidying mode, aliases, undo and moving entire containers.
 
 | Say | Result |
 | --- | --- |
@@ -159,9 +169,9 @@ Photos are optional. The browser makes a small JPEG locally and the inventory st
 ## Voice, AI and privacy
 
 - The custom agent recognises English storage phrases and controls changes directly. It sends unrelated requests to the conversation agent chosen during setup. This integration has no separate API key or online service.
-- **Allow inventory searches** is optional and initially off. With the [OpenAI conversation agent](https://www.home-assistant.io/integrations/openai_conversation/) configured for **Device control**, enabling it supplies a read-only item search tool. Descriptive queries and unmatched item searches can then go to the selected AI agent. The tool returns matches without photos. AI interpretation depends on the agent.
+- The [OpenAI conversation agent](https://www.home-assistant.io/integrations/openai_conversation/) and other compatible Assist agents can use the tools enabled for the selected agent. The provider may receive item names, locations, counts and results of changes, including when search is off. The tools never return photos.
 - Cloud speech services process speech as configured in Assist. An external agent can receive conversational context including earlier turns. Use local speech and a local fallback for a fully local setup.
-- One inventory is shared by the household. Anyone with access to the configured speaker or command action can query and change it. The management panel, photos and export require an administrator. Avoid storing secrets.
+- The household shares one inventory. Anyone who can use the selected AI agent can use its enabled tools. These permissions apply only to the AI tools. The local Storage Assistant agent and command action retain full inventory access. The management panel, photos and export require an administrator. Avoid storing secrets.
 - For automations, call the response-returning action `storage_assistant.command` with `text` and an optional `session` name. The response has `speech` and `continue_conversation`. Reuse the session for follow-up replies.
 
 ## Development

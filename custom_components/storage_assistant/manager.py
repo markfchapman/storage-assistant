@@ -18,6 +18,7 @@ class Manager:
         self.options = options or {}
         self.lock = asyncio.Lock()
         self.sessions = {}
+        self.pending_deletes = {}
         self.undo = None
 
     async def sync_areas(self, areas):
@@ -30,6 +31,7 @@ class Manager:
             draft["revision"] += 1
             await self.store.async_save(draft)
             self.data = draft
+            self.pending_deletes.clear()
             # Never restore removed or renamed rooms from an old snapshot.
             self.undo = None
 
@@ -40,6 +42,7 @@ class Manager:
         await self.store.async_save(new)
         self.undo = (owner, self.data, time.monotonic() + SESSION_SECONDS)
         self.data = new
+        self.pending_deletes.clear()
 
     async def command(self, raw, session_id, owner=None, area=None, area_id=None):
         owner = owner or session_id

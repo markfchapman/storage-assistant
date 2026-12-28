@@ -503,7 +503,7 @@ class StoragePanel extends HTMLElement {
       ["Undo that","Reverse your most recent change within four minutes."]
     ];
     form.innerHTML=`<div class="top"><h2>Voice guide</h2><button type="button" class="icon" id="close" title="Close">${glyph("close")}</button></div>
-    <p>Under <strong>Settings → Voice assistants</strong>, choose <strong>Storage Assistant</strong> as the conversation agent for your speaker. Select OpenAI Conversation or your usual agent for other requests in the integration settings. Say “Storage Assistant status” on the speaker to check the connection and room. The command box below bypasses the speaker.</p>
+    <p><strong>ChatGPT</strong> can stay your main assistant. In Settings → Voice assistants, open its agent settings and select AI tools → Device control. Under Settings → Devices &amp; services → Storage Assistant, select the same agent and enable Search inventory, Add items and any other permissions you want. Start a fresh conversation.<br><br><strong>Local commands</strong> work in the box below or with Storage Assistant as your speaker’s conversation agent. In that mode, say “Storage Assistant status” to check the room.</p>
     ${phrases.map(([text,hint])=>`<button type="button" class="record" style="grid-template-columns:1fr auto;padding:13px 0" data-phrase="${esc(text)}"><span><strong>${esc(text)}</strong><span class="sub">${esc(hint)}</span></span>${glyph("arrow-top-right")}</button>`).join("")}`;
     this.$("#close").onclick=()=>this.$("dialog").close();
     form.querySelectorAll("[data-phrase]").forEach(b=>b.onclick=()=>{

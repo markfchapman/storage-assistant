@@ -6,7 +6,7 @@ from homeassistant.components import conversation
 from homeassistant.core import callback
 from homeassistant.helpers import selector
 
-from .const import DOMAIN, TITLE
+from .const import AI_PERMISSIONS, DOMAIN, TITLE
 
 
 def schema(hass, options):
@@ -26,9 +26,10 @@ def schema(hass, options):
                     mode=selector.SelectSelectorMode.DROPDOWN,
                 )
             ),
-            vol.Required(
-                "allow_lookup", default=options.get("allow_lookup", False)
-            ): bool,
+            **{
+                vol.Required(permission, default=options.get(permission, False)): bool
+                for permission in AI_PERMISSIONS
+            },
         }
     )
 
