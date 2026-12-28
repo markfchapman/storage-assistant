@@ -638,3 +638,24 @@ async def test_adjustments_choose_location_and_do_not_repeat_within_turn(
     assert [
         p["qty"] for p in Inventory(manager.data).item("AA batteries")["spots"]
     ] == [1, 3]
+
+
+async def test_tagged_tool_reads_only_the_requested_group_with_lookup_permission(setup):
+    _, manager, _, call = setup
+    await manager.command("Store 4 batteries in Desk as a consumable", "demo")
+    await manager.command("Store Tent in Loft", "demo")
+    await manager.command("Store Camping mug in Shed", "demo")
+    inv = Inventory(manager.data)
+    inv.item("batteries")["tags"] = ["Camping", "Prepping"]
+    inv.item("Tent")["tags"] = ["camping"]
+    before = deepcopy(manager.data)
+    manager.options = {"fallback": AGENT, "allow_lookup": True}
+    reply = (await call("tagged", tag=" CAMPING ")).data["result"]
+    assert "4 batteries" in reply and "Desk" in reply
+    assert "Tent" in reply and "Loft" in reply
+    assert "Shed" not in reply
+    assert "Tent" not in (await call("tagged", tag="prepping")).data["result"]
+    assert (await call("tagged", tag="")).error
+    manager.options["allow_lookup"] = False
+    assert (await call("tagged", tag="Camping")).error
+    assert manager.data == before

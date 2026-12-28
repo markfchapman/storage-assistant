@@ -233,6 +233,14 @@ TOOLS = (
         {vol.Required("item"): str},
     ),
     InventoryTool(
+        "tagged",
+        "allow_lookup",
+        "Find household items by tag",
+        "List all items with a shared inventory tag and their locations. For 'Where are my "
+        "camping items?' or 'List items tagged camping', pass just 'camping' as the tag.",
+        {vol.Required("tag"): str},
+    ),
+    InventoryTool(
         "contents",
         "allow_lookup",
         "Check a location",
@@ -349,7 +357,8 @@ def async_get_tools(hass, llm_context, api_id):
         "Storage units and compartments are separate from the Home Assistant device and area list. "
         "Pass a complete spoken storage address to store or move. Empty compartments are valid. "
         "Use storage_assistant__locations if available to check an uncertain address before saying it is missing. "
-        "For item searches use storage_assistant__find if available. Report close matches with their "
+        "For groups like camping items use storage_assistant__tagged if available. "
+        "For individual items use storage_assistant__find if available. Report close matches with their "
         "saved names. Ask before using a suggested spelling for a change. "
         "Ask for the item and location when needed. Use plain names, e.g. 'Parts Rack D1' or "
         "'top drawer in the garage'. The speaker's room is used unless a room is specified. "

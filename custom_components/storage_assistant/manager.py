@@ -7,7 +7,16 @@ from copy import deepcopy
 from datetime import UTC, datetime
 
 from .corrections import ALIAS_SECONDS, recover_learned_aliases
-from .inventory import MAX_COUNT, Inventory, Problem, blank, cell_label, key, new_id
+from .inventory import (
+    MAX_COUNT,
+    Inventory,
+    Problem,
+    blank,
+    cell_label,
+    clean,
+    key,
+    new_id,
+)
 from .speech import Dialogue, Reply, Session
 
 SESSION_SECONDS = 240
@@ -41,6 +50,23 @@ def set_grid_types(inv, unit, labels):
                 break
     if remaining:
         raise Problem("A compartment type is outside the grid.")
+
+
+def item_tags(values):
+    """Keep display spelling and order without creating duplicate group names."""
+    tags = {}
+    for value in values:
+        tag = clean(value)
+        if not tag:
+            continue
+        if len(tag) > 60 or "," in tag:
+            raise Problem(
+                "Use up to 60 characters per tag and separate tags with commas."
+            )
+        tags.setdefault(tag.lower(), tag)
+        if len(tags) > 32:
+            raise Problem("Use up to 32 tags per item.")
+    return list(tags.values())
 
 
 def configure_stock(item, fields):
@@ -185,7 +211,16 @@ class Manager:
             if kind not in ("places", "items"):
                 raise Problem("Unknown record type.")
             identifier = fields.get("identifier")
-            if command == "add_alias":
+            if command == "adjust_stock":
+                # The Items page identifies a specific current batch, even without sensors.
+                item = inv.items.get(identifier)
+                if kind != "items" or not item or not item.get("consumable"):
+                    raise Problem("Choose a consumable to use or restock.")
+                spots = [s for s in item["spots"] if s["at"] == fields["location_id"]]
+                if len(spots) != 1:
+                    raise Problem("That location changed. Choose the item again.")
+                message = inv.adjust_stock(item, spots[0], fields["operation"], 1)
+            elif command == "add_alias":
                 message = inv.edit_alias(kind, identifier, None, fields["alias"])
             elif command in ("edit_alias", "remove_alias"):
                 message = inv.edit_alias(
@@ -235,6 +270,8 @@ class Manager:
                 )
                 if kind == "items":
                     item = inv.items[identifier]
+                    if "tags" in fields:
+                        item["tags"] = item_tags(fields["tags"])
                     configure_stock(item, fields)
                     spots = fields["spots"]
                     used = set()

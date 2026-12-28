@@ -5,6 +5,15 @@ const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({
 const stockTotal = item => item.spots.reduce((n,s)=>n+s.qty,0);
 const isLow = item => item.consumable && item.spots.every(s=>s.qty!=null) && stockTotal(item)<=(item.minimum??0);
 const quantity = (item,spot) => spot.qty==null?"":"× "+spot.qty+(item.unit?" "+item.unit:"");
+const parseTags = value => value.split(",").map(s=>s.trim().replace(/\s+/g," ")).filter(Boolean);
+const tagChoices = items => {
+  const tags=new Map();
+  for(const item of Object.values(items))for(const tag of item.tags||[]){
+    const key=tag.toLowerCase();
+    if(!tags.has(key))tags.set(key,tag);
+  }
+  return [...tags.values()].sort((a,b)=>a.localeCompare(b));
+};
 const cellCode = place => {
   const pattern=/^(?:(?:drawer|cupboard|shelf|box|compartment) )?([A-Z])([1-9]\d?)$/i;
   return [place.name,...(place.aliases||[])].map(value=>pattern.exec(value)).find(Boolean);
@@ -103,7 +112,7 @@ header,.row,.bar,.title,.spot,.top{display:flex;align-items:center;gap:12px}
 header{padding:14px clamp(12px,4vw,60px);border-bottom:1px solid var(--line);background:var(--surface);font-size:18px;font-weight:680;letter-spacing:-.5px}
 header .actions{margin-left:auto;display:flex;gap:4px}
 header button,.icon{padding:9px}
-main{width:min(1120px,94%);margin:30px auto 60px}
+main{container-type:inline-size;width:min(1120px,94%);margin:30px auto 60px}
 .hero{background:var(--tint);border-radius:22px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:26px 36px;position:relative;overflow:hidden}
 .art{width:30%;max-height:176px;align-self:flex-end}
 h1,h2,p{margin:0}
@@ -130,7 +139,7 @@ button.primary:hover,#speech button:hover{background:color-mix(in srgb,var(--acc
 select,input.field,textarea.field{border:1px solid var(--line);border-radius:10px;background:var(--surface);padding:10px 12px;min-width:0}
 #scope{max-width:230px;font-weight:500}
 #list{border:1px solid var(--line);background:var(--surface);border-radius:17px;overflow:hidden}
-.record,.head{display:grid;grid-template-columns:minmax(0,1.05fr) 116px minmax(0,1.3fr) minmax(0,1fr) 22px;gap:18px;width:100%;padding:16px 22px;align-items:center;text-align:left;font-weight:450;overflow-wrap:anywhere;border-radius:0}
+.record,.head{display:grid;grid-template-columns:minmax(0,1fr) 104px minmax(0,2.3fr) 22px;gap:16px;width:100%;padding:16px 22px;align-items:center;text-align:left;font-weight:450;overflow-wrap:anywhere;border-radius:0}
 .record+.record{border-top:1px solid var(--line)}
 .record:hover{background:var(--hover)}
 .head{padding:12px 22px;color:var(--muted);font-size:12px;font-weight:650;background:var(--subtle);letter-spacing:.4px}
@@ -140,7 +149,26 @@ h2{font-size:22px;line-height:1.25;letter-spacing:-.6px}
 .thumb.peach{background:var(--warn-bg);color:var(--warn-ink)}
 small,.muted,.sub{color:var(--muted);font-size:13px;font-weight:450}
 .sub{display:block}
-.cell>span{display:block}
+.record[data-id]{position:relative}
+.record[data-id] .title{min-width:0;padding:0;text-align:left;justify-content:start;overflow-wrap:anywhere;background:none}
+.record[data-id] .title>span:last-child{min-width:0}
+.record[data-id] .title:after{content:"";position:absolute;inset:0}
+.batch{display:grid;grid-template-columns:minmax(0,1.3fr) 146px minmax(0,1fr);gap:16px;align-items:center}
+.batch+.batch{border-top:1px solid var(--line);margin-top:8px;padding-top:8px}
+.count,.stock-steps{text-align:center;font-variant-numeric:tabular-nums}
+.stock-steps{display:grid;align-items:center;grid-template-columns:42px minmax(0,1fr) 42px;gap:3px}
+.stock-steps small{display:block;font-size:12px}
+.stock-steps.wide{grid-template-columns:1fr 1fr;gap:4px}
+.stock-steps.wide b{grid-area:1/1/2/3}
+.stock-step{position:relative;padding:0;height:42px;font:500 24px/1 sans-serif;touch-action:manipulation;color:var(--accent-ink);background:var(--tint)}
+.stock-step:hover:not(:disabled),.tag[aria-pressed=true]{background:color-mix(in srgb,var(--accent) 21%,var(--surface));color:var(--accent-ink)}
+.stock-step:disabled{opacity:.35}
+.tags,#tag-choices{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
+.tag{font-size:12px;font-weight:500;line-height:1.45;border-radius:6px;padding:2px 7px;color:var(--muted);border:1px solid var(--line);overflow-wrap:anywhere}
+#tag-hint{display:block;margin-top:-8px}
+#tag-choices{max-height:106px;overflow:auto}
+#tag-choices button{font-size:13px;padding:6px 10px}
+.tag[aria-pressed=true]{border-color:var(--accent)}
 .item-type{justify-self:start;font-size:13px;font-weight:550;padding:3px 9px;border-radius:8px;color:var(--muted);background:var(--subtle)}
 .item-type.consumable{color:var(--accent-ink);background:var(--tint)}
 .flag,.stock-badge{color:var(--warn-ink);background:var(--warn-bg);padding:3px 8px;border-radius:8px;display:inline-block;font-size:13px;font-weight:550}
@@ -191,7 +219,7 @@ label input,label select{font-weight:400}
 .rescue p{font-size:14px}
 #confirm-delete{background:color-mix(in srgb,currentColor 10%,var(--surface))}
 .push{margin-left:auto}
-#notice{display:none;position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--surface);border-radius:12px;box-shadow:0 6px 28px rgb(0 0 0 / .26);padding:12px 20px;z-index:10;max-width:85vw}
+#notice{display:none;pointer-events:none;position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--surface);border-radius:12px;box-shadow:0 6px 28px rgb(0 0 0 / .26);padding:12px 20px;z-index:10;max-width:85vw}
 #notice.show{display:block}
 .grid{margin:14px 0}
 .nested{flex-wrap:wrap;gap:6px}.nested button{padding:9px 10px}
@@ -199,7 +227,7 @@ input[readonly]{background:var(--subtle)}
 .photo{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:15px 0}
 @media(max-width:780px){
 main{margin-top:16px}.hero{padding:20px}.art{display:none}.bar .search{width:100%}.bar .row{width:100%;justify-content:space-between}
-.head{display:none}.record{grid-template-columns:minmax(0,1fr) 20px;gap:5px;padding:16px}.cell{grid-column:1;margin-left:54px;font-size:14px}
+.head{display:none}.record{grid-template-columns:minmax(0,1fr) 20px;gap:5px;padding:16px}
 .record>ha-icon{grid-column:2;grid-row:1/4}.spot{flex-wrap:wrap}.spot label:first-child,.spot label:nth-child(2){min-width:46%}.spot label:nth-child(3){max-width:none;flex-basis:60%}.spot .icon{margin-left:auto}.spot select,.spot input{width:100%}.flag:before{content:"Home · "}
 #scope{max-width:50%}nav{margin-top:12px;gap:20px}nav button{font-size:14px}
 header{gap:7px;font-size:16px;padding:8px}header button{padding:7px}header svg{width:28px}.hero .row{font-size:13px}
@@ -353,33 +381,51 @@ main.scanned :is(.hero,nav,.bar,footer){display:none}
 .scan-title .row{gap:8px;flex-wrap:wrap}
 .scan-title button{font-size:14px}
 .read-only{display:flex;align-items:center;gap:7px;color:var(--accent-ink);font-size:14px;font-weight:600}
-div.record:hover{background:transparent}
+div.record.place:hover{background:transparent}
 #source{max-width:205px}
-@media(min-width:781px){
-  .bar:has(#item-type) .search{flex:1;min-width:210px;max-width:340px}
+.bar:has(#item-type){display:grid;grid-template-columns:minmax(0,1fr) auto}
+.bar:has(#item-type) .search{width:100%}
+#tools:has(#item-type){display:grid;grid-template-columns:180px 180px 132px 132px auto}
+#tools:has(#item-type) select{width:100%;max-width:100%;min-width:0}
+@container (max-width:1030px){
+  .bar:has(#item-type){grid-template-columns:1fr}
+  #tools:has(#item-type){grid-template-columns:1.2fr 1.2fr 1fr 1fr auto}
+  .head,.record[data-id]{padding-inline:14px;gap:10px}
+  .batch{gap:10px}
 }
-@media(min-width:781px) and (max-width:1020px){
-  .bar:has(#item-type) .search{flex-basis:100%;max-width:none}
-  #tools:has(#item-type){width:100%}
-  #tools:has(#item-type) select{flex:1;max-width:none}
+@container (max-width:850px){
+  .head,.record[data-id]{grid-template-columns:minmax(0,1fr) 98px minmax(0,2.4fr) 20px}
+  .batch{grid-template-columns:minmax(0,1.25fr) 130px minmax(0,1fr)}
+  #tools:has(#item-type) select{padding-inline:6px;font-size:14px}
+}
+@container (max-width:740px){
+  .head{display:none}
+  .bar:has(#item-type){grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:8px}
+  .bar:has(#item-type) .search{grid-area:1/1/2/3;width:calc(100% - 122px)}
+  #tools:has(#item-type){display:contents}
+  #tools:has(#item-type) #create{grid-row:1;grid-column:2;justify-self:end;width:114px;padding:11px 10px;font-size:14px}
+  .record[data-id]{grid-template-columns:minmax(0,1fr) 20px;gap:6px 12px}
+  .record[data-id] .title{grid-column:1}
+  .item-type{grid-column:1;margin-left:54px}
+  .record[data-id]>ha-icon{grid-column:2;grid-row:1/3}
+  .batches{grid-column:1/-1;margin-top:4px}
+  .batch{grid-template-columns:minmax(0,1fr) 136px;gap:2px 10px;font-size:14px}
+  .batch .usual{grid-column:1}
+  .batch :is(.count,.stock-steps){grid-column:2;grid-row:1/3}
+  .batch:has(.count:empty){grid-template-columns:minmax(0,1fr) 0}
+  #tools:has(#item-type) select{padding:10px 6px;font-size:14px}
 }
 @media(max-width:780px){
-  .record[data-id]{grid-template-columns:42px minmax(0,1fr) 20px;gap:4px 12px}
-  .record[data-id] .title{display:contents}
-  .record[data-id] .thumb{grid-column:1;grid-row:1/3}
-  .record[data-id] .cell,.item-type{grid-column:2;margin-left:0}
-  .record[data-id]>ha-icon{grid-column:3;grid-row:1/5}
-  #tools:has(#source){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
-  #tools:has(#source) :is(#scope,#source,#item-type){min-width:0;max-width:100%;width:100%;grid-column:auto;padding:10px 6px;font-size:14px}
+  #tools:has(#source):not(:has(#item-type)){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  #tools:has(#quick) :is(#scope,#source){min-width:0;max-width:100%;width:100%;grid-column:auto;padding:10px 6px;font-size:14px}
   #tools:has(#source):not(:has(#scope)) #source{grid-column:1/-1}
-  #tools:has(#item-type) #create{padding:10px 6px;font-size:14px}
 }
 @media(max-width:420px){
-  #tools:has(#source){grid-template-columns:minmax(0,1.14fr) minmax(0,1fr)}
-  #tools:has(#source) :is(#scope,#source,#item-type){font-size:13px}
+  #tools:has(#source):not(:has(#item-type)){grid-template-columns:minmax(0,1.14fr) minmax(0,1fr)}
+  #tools:has(#source) :is(#scope,#source,#item-type,#tag-filter){font-size:13px}
 }
 @media(max-width:350px){
-  #tools:has(#source) :is(#scope,#source){grid-column:1/-1}
+  #tools:has(#source):not(:has(#item-type)) :is(#scope,#source){grid-column:1/-1}
 }
 `;
 
@@ -450,7 +496,7 @@ class StoragePanel extends HTMLElement {
         </section>
         <nav>${[["items","Items"],["places","Locations"],["aliases","Aliases"],["history","History"]].map(([tab,label])=>`<button data-tab="${tab}">${label}</button>`).join("")}</nav>
         <div class="bar">
-          <div class="search">${glyph("magnify")}<input id="q" type="search" placeholder="Search items or locations" aria-label="Search inventory"></div>
+          <div class="search">${glyph("magnify")}<input id="q" type="search" placeholder="Items, tags or locations" aria-label="Search inventory"></div>
           <div class="row" id="tools"></div>
         </div>
         <section id="list"></section>
@@ -482,6 +528,7 @@ class StoragePanel extends HTMLElement {
       const button=e.target.closest("button");
       if(!button)return;
       const {id,create,open,view,item}=button.dataset;
+      if(button.dataset.stock)return this.adjustStock(button);
       if(button.dataset.aliasAction)return this.aliasEditor(button.closest(".alias-entry").dataset,button.dataset.aliasAction==="remove");
       if(button.hasAttribute("data-labels"))this.printLabels();
       else if(button.hasAttribute("data-types"))this.quickSetup(this.scope);
@@ -503,6 +550,7 @@ class StoragePanel extends HTMLElement {
       // Never keep another user's data or accept their outstanding responses.
       this.session++;
       this.admin=admin;
+      this.stockPending=false;
       this.loading=false;
       this.reading=null;
       this.data=null;
@@ -511,7 +559,7 @@ class StoragePanel extends HTMLElement {
       this.scope=this.scanId||"";
       this.aliasSource=this.aliasKind="";
       this.query="";
-      this.source=this.itemTypeFilter="";
+      this.source=this.itemTypeFilter=this.tagFilter="";
       if(admin)this.initAdmin();else this.initReader();
     }
     // Native controls should follow the HA profile, even when the OS differs.
@@ -557,6 +605,34 @@ class StoragePanel extends HTMLElement {
     catch(e){this.notify(e.message || "Could not load Storage Assistant")}
     finally{this.loading=false}
   }
+  async adjustStock(button){
+    if(!this.admin||this.stockPending||button.disabled)return;
+    const {stock:operation,location:location_id}=button.dataset;
+    const identifier=button.closest(".record").dataset.id;
+    const session=this.session,keyboard=button.matches(":focus-visible");
+    const steps=this.root.querySelectorAll("[data-stock]:not(:disabled)");
+    this.stockPending=true;
+    for(const step of steps)step.disabled=true;
+    try{
+      const result=await this.request("adjust_stock",{fields:{kind:"items",identifier,location_id,operation}});
+      this.notify(result.speech);
+    }catch(e){
+      if(session!==this.session)return;
+      this.notify(e.message||"Could not confirm the change. Check the count before trying again.");
+      await this.load();
+    }finally{
+      if(session===this.session){
+        this.stockPending=false;
+        for(const step of steps)step.disabled=false;
+        if(keyboard&&!this.root.activeElement){
+          const row=[...this.root.querySelectorAll(".record[data-id]")].find(r=>r.dataset.id===identifier);
+          const next=[...row?.querySelectorAll("[data-stock]:not(:disabled)")||[]]
+            .find(b=>b.dataset.stock===operation&&b.dataset.location===location_id);
+          (next||row?.querySelector(".title")||this.$("#q"))?.focus({preventScroll:true});
+        }
+      }
+    }
+  }
   async command(text){
     const input=this.$("#speech input");
     if(input.disabled)return;
@@ -581,7 +657,7 @@ class StoragePanel extends HTMLElement {
       }
     }
     this.tab=tab;this.scope=scope;
-    this.itemTypeFilter="";
+    this.itemTypeFilter=this.tagFilter="";
     this.$("#q").value=this.query="";
     this.draw();
     if(this.$(".bar").getBoundingClientRect().top<this.getBoundingClientRect().top)
@@ -632,9 +708,11 @@ class StoragePanel extends HTMLElement {
       b.classList.toggle("active",b.dataset.tab===this.tab);
       b.setAttribute("aria-pressed",b.dataset.tab===this.tab);
     });
-    this.$("#q").placeholder={items:"Search items or locations",places:"Search locations and items",aliases:"Search aliases, items or locations",history:"Search changes"}[this.tab];
+    this.$("#q").placeholder={items:"Items, tags or locations",places:"Search locations and items",aliases:"Search aliases, items or locations",history:"Search changes"}[this.tab];
     if(this.tab==="aliases")return this.aliasFilters();
     const isItem=this.tab==="items";
+    const tags=isItem?tagChoices(items):[];
+    if(!tags.some(t=>t.toLowerCase()===this.tagFilter))this.tagFilter="";
     const roomChoices=this.paths.filter(([id])=>places[id].area_id).map(([id,title])=>
       `<option value="${esc(id)}">${esc(title)}</option>`).join("");
     this.$("#tools").innerHTML=this.tab==="history"?"":`
@@ -648,6 +726,10 @@ class StoragePanel extends HTMLElement {
       ${isItem?`<select id="item-type" aria-label="Filter by item type">
         <option value="">All types</option><option value="reusable">Reusable</option>
         <option value="consumable">Consumable</option>
+      </select>
+      <select id="tag-filter" aria-label="Filter by tag">
+        <option value="">All tags</option>
+        ${tags.map(t=>`<option value="${esc(t.toLowerCase())}">${esc(t)}</option>`).join("")}
       </select>`:""}
       <button id="create" class="${isItem?"primary":"secondary"}">${glyph("plus")}Add ${isItem?"item":this.scope?"sublocation":"location"}</button>
       ${isItem?"":`<button id="quick" class="primary">${glyph("view-grid-plus-outline")}Quick setup</button>`}`;
@@ -665,6 +747,9 @@ class StoragePanel extends HTMLElement {
       const typeFilter=this.$("#item-type");
       typeFilter.value=this.itemTypeFilter;
       typeFilter.onchange=()=>{this.itemTypeFilter=typeFilter.value;this.drawList()};
+      const tagFilter=this.$("#tag-filter");
+      tagFilter.value=this.tagFilter;
+      tagFilter.onchange=()=>{this.tagFilter=tagFilter.value;this.drawList()};
     }
     if(this.$("#quick"))this.$("#quick").onclick=()=>this.quickSetup();
     if(this.$("#create"))this.$("#create").onclick=()=>this.editor(this.tab,null,this.scope);
@@ -993,21 +1078,34 @@ class StoragePanel extends HTMLElement {
     if(input){input.focus();input.select()}
   }
 
+  batch(item,spot){
+    const {at,home,qty}=spot,path=this.path(at);
+    const step=use=>`<button class="stock-step" data-stock="${use?"use":"restock"}" data-location="${esc(at)}"
+      aria-label="${use?"Use one":"Add one"} ${esc(item.name)} ${use?"from":"to"} ${esc(path)}"
+      title="${use?"Use one":"Add one"}" ${qty==null||(use?qty<=0:qty>=999999999)?"disabled":""}>${use?"−":"+"}</button>`;
+    const count=item.consumable?
+      `<div class="stock-steps${qty>=10000?" wide":""}">${step(true)}<b>${esc(qty??"—")}${item.unit?`<small>${esc(item.unit)}</small>`:""}</b>${step(false)}</div>`:
+      `<span class="count">${esc(quantity(item,spot))}</span>`;
+    const usual=this.data.places[home].catch_all?`<span class="flag">Choose a home</span>`:
+      at===home?`<small>At home</small>`:`<span class="flag">${esc(this.path(home))}</span>`;
+    return `<div class="batch"><span>${esc(path)}</span>${count}<span class="usual">${usual}</span></div>`;
+  }
+
   drawList(){
     if(!this.data)return;
     if(this.tab==="places")return this.drawPlaces();
     if(this.tab==="aliases")return this.drawAliases();
     const {items,history}=this.data;
     const search=matchesQuery(this.query);
-    const heading=labels=>`<div class="head">${labels.map(l=>`<span>${l}</span>`).join("")}</div>`;
     let rows=[],head="";
     if(this.tab==="items"){
-      head=heading(["Item","Type","Current location","Usual home"]);
+      head=`<div class="head"><span>Item</span><span>Type</span>
+        <div class="batch"><span>Current location</span><span class="count">Quantity</span><span>Usual home</span></div></div>`;
       const holding=this.data.places[this.scope]?.catch_all;
-      const lines=(spots,render)=>`<span class="cell">${spots.map(p=>`<span>${render(p)}</span>`).join("")}</span>`;
       for(const [id,i] of Object.entries(items).sort((a,b)=>a[1].name.localeCompare(b[1].name))){
-        const type=i.consumable?"consumable":"reusable";
+        const type=i.consumable?"consumable":"reusable",tags=i.tags||[];
         if(this.itemTypeFilter&&this.itemTypeFilter!==type)continue;
+        if(this.tagFilter&&!tags.some(tag=>tag.toLowerCase()===this.tagFilter))continue;
         const matches=i.spots.filter(s=>{
           if(!this.matchesSource(s.at))return false;
           if(this.scope==="low")return isLow(i);
@@ -1017,22 +1115,21 @@ class StoragePanel extends HTMLElement {
         if(!matches.length)continue;
         const spots=this.source||holding?matches:i.spots;
         const away=spots.some(p=>p.qty!==0&&p.at!==p.home);
-        if(!search([i.name,...i.aliases,...spots.flatMap(p=>[this.path(p.at),this.path(p.home)])].join(" ")))continue;
-        const count=spots.length;
-        rows.push(`<button class="record" data-id="${esc(id)}">
-          <span class="title">${this.thumbnail(i,"package-variant-closed",away)}
-          <span>${esc(i.name)}${isLow(i)?` <span class="stock-badge">${stockTotal(i)?"Low stock":"Out of stock"}</span>`:""}${count>1?`<span class="sub">${count} locations</span>`:""}</span></span>
+        if(!search([i.name,...i.aliases,...tags,...spots.flatMap(p=>[this.path(p.at),this.path(p.home)])].join(" ")))continue;
+        rows.push(`<div class="record" data-id="${esc(id)}">
+          <button class="title" data-item="${esc(id)}">${this.thumbnail(i,"package-variant-closed",away)}
+          <span>${esc(i.name)}${isLow(i)?` <span class="stock-badge">${stockTotal(i)?"Low stock":"Out of stock"}</span>`:""}${spots.length>1?`<span class="sub">${spots.length} locations</span>`:""}
+            ${tags.length?`<span class="tags">${tags.map(tag=>`<span class="tag">${esc(tag)}</span>`).join("")}</span>`:""}</span></button>
           <span class="item-type ${type}">${i.consumable?"Consumable":"Reusable"}</span>
-          ${lines(spots,p=>esc(this.path(p.at))+(p.qty!==null?` <b>${esc(quantity(i,p))}</b>`:""))}
-          ${lines(spots,p=>this.data.places[p.home].catch_all?`<span class="flag">Choose a home</span>`:p.at===p.home?`<small>At home</small>`:`<span class="flag">${esc(this.path(p.home))}</span>`)}
-          ${glyph("chevron-right")}</button>`);
+          <div class="batches">${spots.map(p=>this.batch(i,p)).join("")}</div>
+          ${glyph("chevron-right")}</div>`);
       }
     }else{
       rows=history.filter(e=>search(e.text)).map(e=>`<div class="event">${this.thumbnail({},"history")}
         <div>${esc(e.text)}<span class="sub">${esc(new Date(e.at).toLocaleString())}</span></div></div>`);
     }
     let empty=`<h2>No matches</h2><p>Try a different search or location.</p>`;
-    if(this.tab==="items"&&this.itemTypeFilter)empty=`<h2>No matching items</h2><p>Choose All types or adjust your search and filters.</p>`;
+    if(this.tab==="items"&&(this.itemTypeFilter||this.tagFilter))empty=`<h2>No matching items</h2><p>Try All types, All tags or a different search.</p>`;
     else if(this.source&&!this.query)empty=`<h2>No items here</h2><p>Try a different location or source.</p>`;
     else if(!this.query&&this.scope==="low")empty=`<h2>No low stock</h2><p>Choose Consumable when editing an item to track its stock level.</p>`;
     else if(!this.query&&this.data.places[this.scope]?.catch_all)empty=`<h2>All caught up</h2><p>No items here need reassigning.</p>`;
@@ -1054,7 +1151,7 @@ class StoragePanel extends HTMLElement {
     if(target===(this.scanId||""))return;
     this.$("dialog")?.close();
     this.scanId=target;
-    this.source=this.itemTypeFilter="";
+    this.source=this.itemTypeFilter=this.tagFilter="";
     this.reading=null;
     if(!this.admin){
       this.scrollTop=0;
@@ -1345,6 +1442,7 @@ class StoragePanel extends HTMLElement {
       ["Store resistors in Parts Rack D1","Assist uses the speaker’s assigned room. Include the room when using this panel."],
       ["Store resistors in drawer D2","Say “move” to change the home or “add” to keep both."],
       ["Find resistors","Hear each current location and any different usual home."],
+      ["List items tagged camping","Add tags in the item editor to find a group and its locations."],
       ["Take the multimeter to the office","Record a temporary location."],
       ["Put the multimeter back","Return it to its usual home."],
       ["I used two AA batteries","Set the item type to Consumable first. For ChatGPT, enable Change quantities."],
@@ -1400,7 +1498,11 @@ class StoragePanel extends HTMLElement {
       <label>Name<input class="field" name="title" ${room?"readonly":"autofocus required maxlength=120"} placeholder="${isItem?"e.g. Spare keys":"e.g. Kitchen drawer"}" value="${esc(record.name)}"></label>
       ${room&&record.area_aliases?.length?`<p class="muted">Also known as ${esc(record.area_aliases.join(", "))}</p>`:""}
       <label>Other names for voice searches<input class="field" name="aliases" placeholder="Separate with commas" value="${esc(record.aliases?.join(", "))}"></label>
-      ${isItem?`<label>Item type<select name="itemType">
+      ${isItem?`<label>Tags (optional)<input class="field" name="tags" placeholder="Camping, Prepping" autocomplete="off"
+        aria-describedby="tag-hint" value="${esc(record.tags?.join(", "))}"></label>
+      <small id="tag-hint">Separate tags with commas.</small>
+      <div id="tag-choices"></div>
+      <label>Item type<select name="itemType">
         <option value="reusable">Reusable</option><option value="consumable" ${record.consumable?"selected":""}>Consumable</option>
       </select></label>
       <div id="spots"></div><button type="button" id="another">${glyph("plus")}Another location</button>
@@ -1481,6 +1583,25 @@ class StoragePanel extends HTMLElement {
       };
     };
     if(isItem){
+      const input=form.elements.tags,choices=this.$("#tag-choices");
+      const tags=tagChoices(this.data.items);
+      if(tags.length){
+        choices.innerHTML=tags.map(tag=>`<button type="button" class="tag" data-tag="${esc(tag)}">${esc(tag)}</button>`).join("");
+        const update=()=>{
+          const selected=new Set(parseTags(input.value).map(t=>t.toLowerCase()));
+          for(const button of choices.children)button.setAttribute("aria-pressed",selected.has(button.dataset.tag.toLowerCase()));
+        };
+        input.oninput=update;
+        choices.onclick=e=>{
+          const button=e.target.closest("button");
+          if(!button)return;
+          const tag=button.dataset.tag,values=parseTags(input.value);
+          input.value=(button.getAttribute("aria-pressed")==="true"?
+            values.filter(t=>t.toLowerCase()!==tag.toLowerCase()):[...values,tag]).join(", ");
+          update();
+        };
+        update();
+      }
       (record.spots||[{}]).forEach(addSpot);
       form.elements.itemType.onchange=updateStock;
       this.$("#another").onclick=()=>{addSpot();updateStock()};
@@ -1560,6 +1681,7 @@ class StoragePanel extends HTMLElement {
       if(id)fields.identifier=id;
       if(photo!==record.photo)fields.photo=photo;
       if(isItem){
+        fields.tags=parseTags(data.get("tags"));
         fields.consumable=data.get("itemType")==="consumable";
         if(fields.consumable)Object.assign(fields,{
           unit:data.get("unit").trim(),minimum:Number(data.get("minimum")),

@@ -14,7 +14,7 @@ Tell Home Assistant where you put things, ask where they are and see what needs 
 
 <!-- ha-marketplace:exclude-end -->
 
-![Items labelled Reusable and Consumable with filters for source, location and item type](docs/inventory.png)
+![Items with Camping and Prepping tags, current locations and quantity controls](docs/inventory.png)
 
 <!-- ha-marketplace:exclude-start -->
 
@@ -56,11 +56,17 @@ Assign a speaker to its Home Assistant area to leave the room out of commands. Y
 
 Use **move** for a permanent change. With the local agent or sidebar, try **“Start tidying in Parts Rack D1”** to list several items in one go. See the [voice commands and examples](https://github.com/markfchapman/storage-assistant/blob/main/docs/guide.md#talking-to-storage-assistant).
 
+## Find a group of items
+
+Open an item in **Items**, enter tags such as `Camping, Prepping` or tap existing tags, then choose **Save item**. Select **All tags → Camping** to see every item with that tag and where it is. You can also ask **“List items tagged camping.”** ChatGPT uses the **Search inventory** permission.
+
 ## Track consumables
 
 On **Items**, use **All types** to filter by **Reusable** or **Consumable**. You can combine it with a search, location or source.
 
 To track batteries, choose **AA batteries** and set **Item type → Consumable**. Enter a count for each location and set **Low stock at**, for example 4. With ChatGPT, enable **Change quantities** in Storage Assistant's settings and start a new conversation.
+
+On the **Items** page, tap **−** to use one or **+** to restock one beside the relevant location. Each tap saves immediately, even with dashboard sensors turned off.
 
 - “I used two AA batteries.” Subtracts two and tells you how many remain.
 - “I bought eight more AA batteries.” Adds eight to the existing count. If you keep them in several places, specify the drawer or wait for the question.

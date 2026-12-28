@@ -328,7 +328,7 @@ test("low stock uses household totals and keeps depleted records editable",()=>{
   supply.spots[0].qty=1;
   panel.drawList();
   assert.match(list.innerHTML,/Low stock/);
-  assert.match(list.innerHTML,/× 1 packs/);
+  assert.match(list.innerHTML,/<b>1<small>packs<\/small><\/b>/);
   supply.spots.forEach(s=>s.qty=0);
   panel.drawList();
   assert.match(list.innerHTML,/Out of stock/);
@@ -398,4 +398,76 @@ test("one stock delta per pending request, location choice, stale updates and er
   assert.equal(alert.textContent,"Try later");
   assert.equal(card.pending,null);
   card.disconnectedCallback();
+});
+
+test("tag search and exact tag filter work with multiple locations, types and escaping",()=>{
+  const {panel,list}=fixture();
+  panel.tab="items";
+  panel.data.items.keys.tags=["Camping","First Aid"];
+  panel.data.items.food={name:"Beans",aliases:[],tags:["Prepping","Camping food","<b>Test</b>"],
+    consumable:true,spots:[{at:"room",home:"room",qty:5}]};
+  panel.query="camping";
+  panel.drawList();
+  assert.equal(panel.$("#size").textContent,"2 entries");
+  assert.match(list.innerHTML,/&lt;b&gt;Test&lt;\/b&gt;/);
+  panel.tagFilter="camping";
+  panel.drawList();
+  assert.match(list.innerHTML,/Keys/);
+  assert.match(list.innerHTML,/× 2/);
+  assert.match(list.innerHTML,/× 7/);
+  assert.doesNotMatch(list.innerHTML,/Beans|data-stock/);
+  panel.itemTypeFilter="consumable";
+  panel.drawList();
+  assert.match(list.innerHTML,/No matching items/);
+  panel.tagFilter="prepping";
+  panel.query="beans";
+  panel.drawList();
+  assert.match(list.innerHTML,/Beans/);
+  assert.doesNotMatch(list.innerHTML,/Keys/);
+});
+
+test("consumable buttons adjust only the chosen location and respect the count limits",()=>{
+  const {panel,list}=fixture();
+  panel.tab="items";
+  panel.drawList();
+  assert.doesNotMatch(list.innerHTML,/data-stock/);
+  panel.data.items.keys.consumable=true;
+  panel.data.items.keys.spots[0].qty=0;
+  panel.data.items.keys.spots[1].qty=999999999;
+  panel.drawList();
+  assert.equal(list.innerHTML.match(/data-stock=/g).length,4);
+  assert.match(list.innerHTML,/data-stock="use" data-location="room"[^>]+disabled/);
+  assert.match(list.innerHTML,/data-stock="restock" data-location="cell"[^>]+disabled/);
+  assert.doesNotMatch(list.innerHTML,/data-stock="use" data-location="cell"[^>]+disabled/);
+  panel.source="ha";
+  panel.drawList();
+  assert.equal(list.innerHTML.match(/data-stock=/g).length,2);
+  assert.doesNotMatch(list.innerHTML,/data-location="cell"/);
+});
+
+test("pending panel taps cannot duplicate a stock change and errors refresh without retry",async()=>{
+  const {panel}=fixture();
+  const button={dataset:{stock:"use",location:"cell"},matches:()=>false,
+    closest:()=>({dataset:{id:"keys"}})};
+  panel.root={querySelectorAll:()=>[button]};
+  const requests=[],messages=[];
+  let reject,loads=0;
+  panel.notify=msg=>messages.push(msg);
+  panel.load=async()=>{loads++};
+  panel.request=(action,request)=>{
+    requests.push({action,...request});
+    return new Promise((_,fail)=>{reject=fail});
+  };
+  await panel.adjustStock(button);
+  assert.equal(requests.length,0);
+  panel.admin=true;
+  const pending=panel.adjustStock(button);
+  assert.equal(button.disabled,true);
+  await panel.adjustStock(button);
+  reject(new Error("Inventory changed."));
+  await pending;
+  assert.deepEqual(requests,[{action:"adjust_stock",fields:{kind:"items",identifier:"keys",location_id:"cell",operation:"use"}}]);
+  assert.equal(button.disabled,false);
+  assert.equal(loads,1);
+  assert.deepEqual(messages,["Inventory changed."]);
 });

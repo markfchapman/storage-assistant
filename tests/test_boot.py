@@ -23,6 +23,7 @@ from homeassistant.helpers import llm as llm_helpers
 from homeassistant.helpers.template import Template
 from homeassistant.setup import async_setup_component
 
+from custom_components.storage_assistant import websocket
 from custom_components.storage_assistant.config_flow import schema
 from custom_components.storage_assistant.const import VERSION
 from custom_components.storage_assistant.dashboard import websocket_stock
@@ -632,6 +633,30 @@ async def check_dashboard_adjustments(hass, entry):
     assert await change(operation="restock") == choices
     assert manager.data == before
     toolbox = next(loc for loc in choices["locations"] if loc["name"] == "Toolbox")
+    # An edit from the Items page updates the same sensor and location as the card.
+    panel_request = websocket._ws_schema(
+        {
+            "type": "storage_assistant/panel",
+            "id": 2,
+            "action": "adjust_stock",
+            "revision": manager.data["revision"],
+            "fields": {
+                "kind": "items",
+                "identifier": next(
+                    i
+                    for i, item in manager.data["items"].items()
+                    if item["name"] == "AA batteries"
+                ),
+                "location_id": toolbox["id"],
+                "operation": "use",
+            },
+        }
+    )
+    conn = Mock(user=admin)
+    await inspect.unwrap(websocket)(hass, conn, panel_request)
+    conn.send_error.assert_not_called()
+    assert hass.states.is_state(request["entity_id"], "3")
+    assert await change(location_id=toolbox["id"], operation="restock") == {"total": 4}
     assert await change(location_id=toolbox["id"]) == {"total": 3}
     assert (
         "2 AA batteries"

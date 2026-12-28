@@ -27,7 +27,7 @@ All optional permissions are off on a new installation. Everyone using the selec
 
 | Permission | What the selected agent can do |
 | --- | --- |
-| Search inventory | Find items and counts, check saved storage units and compartments including empty ones, see their contents, check low stock and list things to put away. |
+| Search inventory | Find items and counts, list items by tag, check saved storage units and compartments including empty ones, see their contents, check low stock and list things to put away. |
 | Learn confirmed aliases | Offer to remember another spelling of an existing item or storage location. AI agents also need **Search inventory**. This switch applies to the local agent and sidebar command box too. |
 | Add items | Record a new item or another batch with an optional initial count. If the item is already elsewhere, the agent receives a follow-up question. |
 | Create locations | Create storage locations and compartment grids, including missing locations during an add or move. Leave this off to restrict those operations to existing locations. |
@@ -121,7 +121,13 @@ Existing items start as **Reusable**. Keep this setting for tools, keys and othe
 4. Set **Low stock at** to the total you want to be warned about. At 4, two in the kitchen and two in the office count as low. The default of 0 flags empty stock only.
 5. Choose any alerts and save. Select **Low stock** on the inventory page to see everything at or below its threshold.
 
-![Editing AA batteries with 12 in the kitchen drawer, a threshold of 4 and Shopping List enabled](consumables.png)
+![Editing AA batteries with Camping and Prepping tags, 12 in the kitchen drawer, a threshold of 4 and Shopping List enabled](consumables.png)
+
+### Adjust a count on the Items page
+
+Use **−** to check out one unit or **+** to add one. Each location has a separate pair of buttons. If you have 12 batteries in the kitchen and 3 in the office, tapping **−** next to the office leaves 12 in the kitchen and 2 in the office. At zero you can still tap **+** to restock.
+
+Each tap saves immediately and updates the household total, any enabled sensors and low-stock alerts. You can use **Undo last edit** within four minutes, before the next change. The buttons work for administrators even when dashboard sensors are off. Reusable items still open in the editor for count changes.
 
 ### Report use and purchases to ChatGPT
 
@@ -366,20 +372,28 @@ The household view offers refresh and shows no photos, aliases, other batches, u
 
 ## Managing the inventory
 
-Open **Storage Assistant** in the sidebar with an administrator account. Search by name, alias or location, filter by things to put away, and select a row to edit. The **?** button shows voice examples. Create a location with rows and columns for a labelled grid of compartments. Four rows and four columns generate A1 through D4. Use **Inside** to place a cabinet in a room.
+Open **Storage Assistant** in the sidebar with an administrator account. Search by name, alias, tag or location, filter by things to put away, and select a row to edit. The **?** button shows voice examples. Create a location with rows and columns for a labelled grid of compartments. Four rows and four columns generate A1 through D4. Use **Inside** to place a cabinet in a room.
 
 The **Type** column shows **Reusable** or **Consumable**. On phones, the type appears under the item name. Older items without a saved type appear as **Reusable**, even if they have a count. To change the type, open the item, choose **Item type** and save.
 
 Use **All types** to show only **Reusable** or **Consumable** items. For example, choose **Consumable**, select **Office** under **All locations** and search for “batteries”. Choosing **All types** again clears just the type filter.
 
-![Inventory with item types and stock levels](inventory.png)
+![Inventory with tags, item types and quantity controls per location](inventory.png)
 
 Photos are optional. The browser makes a small JPEG locally and the inventory stores the thumbnail. The download button exports the inventory, recent history and photos as JSON. Treat the file as private. The history holds the last 200 changes. The inventory lives in Home Assistant's `.storage/storage_assistant`. Include the configuration directory in backups. Removing the integration leaves the inventory available for reinstallation. The JSON export is for inspection and portability. Use a Home Assistant backup for restoration.
+
+### Find items by tag
+
+1. In **Items**, select an item or choose **Add item**. Enter `Camping, Prepping` under **Tags**. You can also tap a saved tag to add it or tap again to remove it. Choose **Save item**.
+2. Choose **All tags → Camping** to see the matching items and their locations. Use **All types → Consumable** to narrow the list to supplies. Selecting **All tags** clears just the tag filter.
+3. Ask **“List items tagged camping”** or **“Where are my prepping items?”** in the sidebar or through Assist. For ChatGPT, enable **Search inventory** and start a new conversation after updating.
+
+Tags group items across locations. An item can have up to 32 tags of 60 characters each. Capitalisation does not affect matches. The tag filter matches whole tags, while the search box also finds partial words. Tagging two items with *Camping* keeps both names and voice aliases intact. Manage tags in the item editor. Voice tag searches are read-only.
 
 ## Voice, AI and privacy
 
 - The custom agent recognises English storage phrases and controls changes directly. It sends unrelated requests to the conversation agent chosen during setup. This integration has no separate API key or online service.
-- The [OpenAI conversation agent](https://www.home-assistant.io/integrations/openai_conversation/) and other compatible Assist agents can use the tools enabled for the selected agent. The provider may receive item names, locations, counts and results of changes, including when search is off. The tools never return photos.
+- The [OpenAI conversation agent](https://www.home-assistant.io/integrations/openai_conversation/) and other compatible Assist agents can use the tools enabled for the selected agent. The provider may receive item names, tags, locations, counts and results of changes, including when search is off. The tools never return photos.
 - Cloud speech services process speech as configured in Assist. An external agent can receive conversational context including earlier turns. Use local speech and a local fallback for a fully local setup.
 - The household shares one inventory. Anyone who can use the selected AI agent can use its enabled tools. These permissions apply only to the AI tools. The local Storage Assistant agent and command action retain full inventory access. The management panel, photos and export require an administrator. The optional read-only label viewer has its own permission. Avoid storing secrets.
 

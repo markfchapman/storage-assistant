@@ -47,7 +47,7 @@ async def test_household_read_only_labels():
     inv = Inventory(manager.data)
     label = inv.resolve("Parts Rack D2")
     inv.places[label].update(compartment_label="Drawer", photo="private")
-    inv.item("keys").update(aliases=["secret"], photo="private")
+    inv.item("keys").update(aliases=["secret"], photo="private", tags=["Camping"])
     before = deepcopy(manager.data)
     request = websocket_contents._ws_schema(
         {"id": 1, "type": DOMAIN + "/contents", "location": label}
@@ -78,6 +78,7 @@ async def test_household_read_only_labels():
         "list",
         "command",
         "save",
+        "adjust_stock",
         "delete",
         "set_types",
         "add_alias",
@@ -131,3 +132,25 @@ async def test_deleted_label_cannot_show_catch_all_and_undo_restores_it():
     await manager.command("undo", "panel")
     websocket_contents(hass, connection, request)
     connection.send_result.assert_called_once_with(1, inv.label_contents(label))
+
+
+def test_item_panel_schema_validates_tags_and_stock_steps():
+    def request(action, **fields):
+        return websocket._ws_schema(
+            {
+                "id": 1,
+                "type": DOMAIN + "/panel",
+                "action": action,
+                "fields": {"kind": "items", **fields},
+                "revision": 3,
+            }
+        )
+
+    request("save", tags=["Camping", "Prepping"])
+    request("adjust_stock", operation="use", identifier="item", location_id="office")
+    with pytest.raises(vol.Invalid):
+        request("save", tags=[True])
+    with pytest.raises(vol.Invalid):
+        request("adjust_stock", operation="delete")
+    with pytest.raises(vol.Invalid):
+        request("adjust_stock", operation="use", quantity=10)

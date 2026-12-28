@@ -71,6 +71,8 @@ def offer_alias(manager, inv, owner, turn, area_id, action, args):
 
 
 def lookup(inv, action, args):
+    if action == "tagged":
+        return {"result": inv.tagged(args["tag"])}
     if action == "low_stock":
         return {"result": inv.low_stock()}
     if action == "locations":

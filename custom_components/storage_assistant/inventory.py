@@ -728,6 +728,20 @@ class Inventory:
         )
         return f"Your {title} {verb} in {spoken(spot(s) for s in spots)}."
 
+    def tagged(self, text):
+        """List each tagged item once, with all its current locations."""
+        tag = clean(text)
+        target = tag.lower()
+        matches = [
+            item
+            for item in self.items.values()
+            if any(label.lower() == target for label in item.get("tags", ()))
+        ]
+        if not matches:
+            return f"No items are tagged {tag}."
+        matches.sort(key=lambda item: key(item["name"]))
+        return " ".join(self.describe(item) for item in matches)
+
     def find(self, text):
         target = name(text)
         if iid := self.item_id(target):

@@ -70,7 +70,7 @@ def command_text(raw):
     text = re.sub(r"^please[, ]+", "", text, flags=re.I)
     text = re.sub(
         r"^(?:(?:ask|tell) storage assistant to |storage assistant[, ]+)"
-        r"(?:please[, ]+)?(?=(?:also )?(?:store|add|find|locate|record|save)\b)",
+        r"(?:please[, ]+)?(?=(?:also )?(?:store|add|find|locate|list|show|record|save)\b)",
         "",
         text,
         flags=re.I,
@@ -78,7 +78,7 @@ def command_text(raw):
     text = re.sub(r"[, ]+please$", "", text, flags=re.I)
     return re.sub(
         r"^(?:(?:can|could|would|will) you|i(?:'d| would) like to|i want to)[, ]+"
-        r"(?:please[, ]+)?(?=(?:also )?(?:store|add|find|locate|record|save)\b)",
+        r"(?:please[, ]+)?(?=(?:also )?(?:store|add|find|locate|list|show|record|save)\b)",
         "",
         text,
         flags=re.I,
@@ -321,6 +321,15 @@ class Dialogue:
             text,
         ):
             return self.run(Request("contents", "", destination=m[1]))
+        if m := match(
+            r"(?:find|locate|list|show(?: me)?|where are|what are) (?:all )?(?:(?:the|my|our) )?"
+            r"(?:(?:items |things )?(?:tagged(?: with| as)?|with (?:the )?tag) (.+)|(.+) items)",
+            text,
+        ):
+            # Keep exact item names and aliases such as "Spare items" searchable.
+            if m[2] and self.inv.item_id(f"{m[2]} items"):
+                return self.run(Request("find", f"{m[2]} items"))
+            return self.respond(self.inv.tagged(m[1] or m[2]))
         if m := match(
             r"(?:find|locate|where (?:are|is|did i (?:put|leave|store)|can i find|have i put)|where's|do i have(?: any)?) (.+)",
             text,

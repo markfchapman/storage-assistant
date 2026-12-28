@@ -2,6 +2,7 @@
 
 import asyncio
 from copy import deepcopy
+from unittest.mock import Mock
 
 import pytest
 
@@ -1267,3 +1268,122 @@ async def test_checkout_means_consume_only_for_supplies(manager, say):
     assert (await say("I've checked out 2 AA batteries")).follow_up
     assert "2 left in Hall" in (await say("from Hall")).text
     assert "5 AA batteries" in (await say("How many AA batteries do I have?")).text
+
+
+async def test_tag_edit_lookup_and_undo(manager, say):
+    await say("Store Torch in Toolbox")
+    await say("Also store Torch in Hall")
+    await say("Store First aid kit in Garage")
+    await say("Store Camping chair in Shed")
+    await say("Store Spare items in Loft")
+    assert "Loft" in (await say("Find spare items")).text
+    inv = Inventory(manager.data)
+
+    async def save(title, **fields):
+        item = Inventory(manager.data).item(title)
+        await manager.edit(
+            "save",
+            {
+                "kind": "items",
+                "identifier": inv.item_id(title),
+                "name": title,
+                "spots": item["spots"],
+                **fields,
+            },
+            "kitchen",
+            manager.data["revision"],
+        )
+
+    await save("Torch", tags=[" Camping ", "camping", "", "First  Aid", "Prepping"])
+    await save("First aid kit", tags=["CAMPING"])
+    await save("Camping chair", tags=["Camping extras"])
+    await save("Torch", aliases=["Flashlight"])
+    saved = deepcopy(manager.store.data)
+    assert Inventory(saved).item("Torch")["tags"] == [
+        "Camping",
+        "First Aid",
+        "Prepping",
+    ]
+    for text in (
+        "List items tagged camping",
+        "Find all my camping items",
+        "Can you list all the items tagged camping?",
+        "Where are my camping items?",
+        "Show me items tagged with CAMPING",
+    ):
+        reply = (await say(text)).text
+        assert reply.count("Torch") == 1
+        assert all(
+            word in reply for word in ("Hall", "Toolbox", "First aid kit", "Garage")
+        )
+        assert "chair" not in reply and "Shed" not in reply
+    assert "Torch" in (await say("List items tagged first aid")).text
+    assert "No items" in (await say("Find items tagged camp")).text
+    assert manager.data == saved
+    assert (
+        "Prepping"
+        in Inventory(Manager(manager.store, saved).data).item("Torch")["tags"]
+    )
+    for tags in (["x" * 61], ["a,b"], [str(i) for i in range(33)]):
+        with pytest.raises(Problem, match="tag"):
+            await save("Torch", tags=tags)
+    assert manager.data == saved
+    await save("Torch", tags=[])
+    assert "No items" in (await say("List items tagged Prepping")).text
+    await say("Undo that")
+    await say("Take Torch from Hall to Office")
+    assert "Office" in (await say("List items tagged Prepping")).text
+
+
+async def test_panel_stock_steps_are_per_location_and_revision_checked(manager, say):
+    await say("Store 2 batteries in Hall as a consumable")
+    await say("Also store 1 batteries in Shed")
+    await say("Store Hammer in Shed")
+    inv = Inventory(manager.data)
+    iid = inv.item_id("batteries")
+    inv.items[iid]["tags"] = ["Camping"]
+    fields = {
+        "kind": "items",
+        "identifier": iid,
+        "location_id": inv.resolve("Shed"),
+        "operation": "use",
+    }
+    revision = manager.data["revision"]
+
+    async def step(rev=None, **updates):
+        return await manager.edit(
+            "adjust_stock",
+            {**fields, **updates},
+            "kitchen",
+            manager.data["revision"] if rev is None else rev,
+        )
+
+    def counts():
+        return [s["qty"] for s in manager.data["items"][iid]["spots"]]
+
+    assert counts() == [2, 1]
+    listener = Mock()
+    manager.listeners.add(listener)
+    assert "0 left in Shed" in await step()
+    assert counts() == [2, 0]
+    assert manager.data["items"][iid]["tags"] == ["Camping"]
+    assert "Used" in manager.data["history"][0]["text"]
+    before = deepcopy(manager.data)
+    with pytest.raises(Problem, match="changed"):
+        await step(revision, operation="restock")
+    for updates in (
+        {},
+        {"kind": "places"},
+        {"identifier": inv.item_id("Hammer")},
+        {"identifier": "missing"},
+        {"operation": "delete"},
+        {"location_id": "missing"},
+    ):
+        with pytest.raises(Problem):
+            await step(**updates)
+    assert before == manager.data
+    listener.assert_called_once()
+    await step(operation="restock")
+    assert counts() == [2, 1]
+    await say("Undo that")
+    assert counts() == [2, 0]
