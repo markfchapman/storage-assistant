@@ -1,0 +1,131 @@
+"""Storage Assistant for Home Assistant."""
+
+from pathlib import Path
+
+import probatio as vol
+from homeassistant.components import frontend, panel_custom, websocket_api
+from homeassistant.components.http import StaticPathConfig
+from homeassistant.const import Platform
+from homeassistant.core import SupportsResponse
+from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers.storage import Store
+
+from .const import DOMAIN, PANEL, TITLE, VERSION
+from .inventory import Problem
+from .manager import Manager
+
+MODULE = "/storage_assistant_assets/panel.js"
+PLATFORMS = [Platform.CONVERSATION]
+
+
+async def async_setup(hass, config):
+    # Routes and WebSocket commands live for the lifetime of the integration.
+    await hass.http.async_register_static_paths(
+        [StaticPathConfig(MODULE, str(Path(__file__).with_name("panel.js")), False)]
+    )
+    websocket_api.async_register_command(hass, websocket)
+    return True
+
+
+async def async_setup_entry(hass, entry):
+    store = Store(
+        hass, 1, DOMAIN, private=True, atomic_writes=True, serialize_in_event_loop=False
+    )
+    manager = Manager(store, await store.async_load(), entry.options)
+    entry.runtime_data = manager
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    await panel_custom.async_register_panel(
+        hass,
+        frontend_url_path=PANEL,
+        webcomponent_name="storage-assistant-panel",
+        sidebar_title=TITLE,
+        sidebar_icon="mdi:archive-marker-outline",
+        module_url=f"{MODULE}?v={VERSION}",
+        require_admin=True,
+    )
+    hass.data[DOMAIN] = manager
+
+    async def handle_command(call):
+        user = call.context.user_id
+        session = ("action", user, call.data["session"])
+        reply = await manager.command(call.data["text"], session)
+        if reply is None:
+            raise ServiceValidationError("Unrecognised storage command")
+        return {"speech": reply.text, "continue_conversation": reply.follow_up}
+
+    hass.services.async_register(
+        DOMAIN,
+        "command",
+        handle_command,
+        schema=vol.Schema(
+            {vol.Required("text"): str, vol.Optional("session", default="default"): str}
+        ),
+        supports_response=SupportsResponse.ONLY,
+    )
+    return True
+
+
+async def async_unload_entry(hass, entry):
+    if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
+        return False
+    hass.services.async_remove(DOMAIN, "command")
+    frontend.async_remove_panel(hass, PANEL)
+    hass.data.pop(DOMAIN, None)
+    return True
+
+
+_FIELDS = {
+    vol.Required("kind"): vol.In(["items", "places"]),
+    vol.Optional("identifier"): str,
+    vol.Optional("name"): str,
+    vol.Optional("parent"): str,
+    vol.Optional("photo"): str,
+    vol.Optional("aliases"): [str],
+    vol.Optional("rows"): int,
+    vol.Optional("columns"): int,
+    vol.Optional("spots"): [
+        {
+            vol.Required("at"): str,
+            vol.Required("home"): str,
+            vol.Required("qty"): vol.Any(None, int),
+        }
+    ],
+}
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): DOMAIN + "/panel",
+        vol.Required("action"): vol.In(["list", "command", "delete", "save"]),
+        vol.Optional("text"): str,
+        vol.Optional("fields"): _FIELDS,
+        vol.Optional("revision", default=-1): int,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def websocket(hass, connection, msg):
+    manager = hass.data.get(DOMAIN)
+    if manager is None:
+        connection.send_error(
+            msg["id"], "not_loaded", "Storage Assistant isn't loaded."
+        )
+        return
+    action = msg["action"]
+    owner = ("panel", connection.user.id)
+    result = {}
+    try:
+        if action == "command":
+            reply = await manager.command(msg["text"], (owner, id(connection)), owner)
+            if reply is None:
+                raise Problem("Try a storage command such as Find batteries.")
+            result = {"speech": reply.text, "follow": reply.follow_up}
+        elif action != "list":
+            result["speech"] = await manager.edit(
+                action, msg["fields"], owner, msg["revision"]
+            )
+        if action != "list" or msg["revision"] != manager.data["revision"]:
+            result["inventory"] = manager.data
+        connection.send_result(msg["id"], result)
+    except (Problem, KeyError) as err:
+        connection.send_error(msg["id"], "invalid_request", str(err))

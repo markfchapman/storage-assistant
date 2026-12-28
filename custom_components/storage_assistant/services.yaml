@@ -1,0 +1,18 @@
+command:
+  name: Storage command
+  description: Run an English storage command. Use the same session for follow-up answers.
+  fields:
+    text:
+      name: Sentence
+      required: true
+      example: Store batteries in the kitchen drawer
+      selector:
+        text:
+    session:
+      name: Session
+      description: A short name to keep independent conversations separate.
+      example: kitchen
+      selector:
+        text:
+  response:
+    optional: false

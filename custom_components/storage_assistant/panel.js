@@ -1,0 +1,446 @@
+// Self-contained Home Assistant custom panel. No external scripts, fonts or network calls.
+const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({
+  "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"
+}[c]));
+const glyph = name => `<ha-icon icon="mdi:${name}" aria-hidden="true"></ha-icon>`;
+const brand = `<svg width="33" height="33" viewBox="0 0 64 64" aria-hidden="true">
+  <rect width="64" height="64" rx="16" fill="#165449"/>
+  <path d="M11 29 32 12 53 29V50H11Z" fill="#fff5df"/>
+  <path d="M18 32H46V46H18Z" fill="#e78957"/>
+  <rect x="26" y="35" width="12" height="4" rx="2" fill="#174e43"/>
+</svg>`;
+const art = `<svg class="art" viewBox="0 0 310 162" fill="none" aria-hidden="true">
+  <ellipse cx="158" cy="149" rx="137" ry="7" fill="#acc5b5" opacity=".45"/>
+  <g stroke="#27594f" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+    <path fill="#fff7e4" d="M57 49h181v93H57z"/><path fill="#f7cf92" d="M238 49h19v93h-19z"/>
+    <path d="M62 143v6h12v-6m146 0v6h12v-6m9 0v6h10v-6M57 95h181M117 49v93m60-93v93"/>
+    <path fill="#b8d7c6" d="M65 63h44v31H65z"/><path fill="#8db9a7" d="M63 60h48v8H63z"/>
+    <path d="M82 76h10m-10 37h10m112-37h10"/>
+    <path fill="#ee9665" d="M126 111h42v29h-42z"/><path fill="#f8b783" d="M124 107h46v7h-46z"/>
+    <path d="M142 121h10"/>
+    <path fill="#599687" d="M185 105h44v34h-44z"/><path fill="#fff7e4" d="M201 111h13v6h-13z"/>
+    <path fill="#e28552" d="M126 64h10v30h-10z"/><path fill="#77aa96" d="M137 58h10v36h-10z"/>
+    <path fill="#f8cb83" d="m149 63 9-3 10 31-9 3z"/><path d="M128 72h6m6-7h5m10 5 6-2"/>
+    <path fill="#ffd791" d="M83 49 79 28h34l-5 21z"/>
+    <path fill="#5a9d80" d="M96 28Q75 26 75 9q18 4 21 19Zm1 0q-3-18 16-24 3 16-16 24Z"/>
+    <path fill="#fdf6df" d="M187 48V17h34v31z"/><path fill="#7aaf92" d="m191 43 9-10 5 4 6-6 6 12z"/>
+    <circle cx="198" cy="26" r="3" fill="#eea266" stroke="none"/>
+    <path fill="#efac72" d="M28 149v-34h56v34z"/><path fill="#ffd49c" d="M26 112h60v8H26z"/>
+    <path fill="#fffbef" d="M48 127h16v8H48z"/>
+    <path d="M267 46q1 12 12 12-11 1-12 12-1-11-12-12 11 0 12-12ZM34 60q0 7 7 7-7 0-7 7 0-7-7-7 7 0 7-7Z" fill="#f6b372"/>
+  </g></svg>`;
+
+const styles=`
+:host{display:block;height:100%;overflow:auto;background:#f8f9f6;color:#193e36;font:15px/1.5 system-ui,sans-serif;--line:#dce4df;--green:#165449;--ink:#193e36;--muted:#596e68;--mdc-icon-size:21px;color-scheme:light}
+*{box-sizing:border-box}
+button,input,select{font:inherit;color:inherit}
+button{display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;border:0;background:none;border-radius:10px;padding:10px 14px;font-weight:600}
+button:hover{background:#edf3ee}
+button:disabled{opacity:.6;cursor:default}
+:focus-visible{outline:3px solid #de834a;outline-offset:2px}
+header,.row,.bar,.title,.spot,.top{display:flex;align-items:center;gap:12px}
+header{padding:14px clamp(12px,4vw,60px);border-bottom:1px solid var(--line);background:white;font-size:18px;font-weight:680;letter-spacing:-.5px}
+header .actions{margin-left:auto;display:flex;gap:4px}
+header button,.icon{padding:9px}
+main{width:min(1120px,94%);margin:30px auto 60px}
+.hero{background:#e4efe6;border-radius:22px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:26px 36px;position:relative;overflow:hidden}
+.art{width:30%;max-height:176px;align-self:flex-end}
+h1,h2,p{margin:0}
+h1{font-size:clamp(26px,3.25vw,38px);line-height:1.15;letter-spacing:-1.45px;font-weight:700}
+.hero .row{margin:8px 0 19px;flex-wrap:wrap;gap:6px 16px;color:#41665d}
+.hero .row button{padding:0;text-decoration:underline;text-underline-offset:3px;font-weight:500}
+.intro{flex:1;min-width:0}
+#speech,.search{background:white;border:1px solid var(--line);border-radius:13px;display:flex;align-items:center;padding:3px 6px 3px 14px;gap:9px}
+#speech{max-width:600px;box-shadow:0 2px 4px #183b3010}
+#speech input,.search input{border:0;background:none;padding:10px 0;min-width:0;width:100%;outline:none}
+#speech:focus-within,.search:focus-within{border-color:#34796c;box-shadow:0 0 0 2px #34796c33}
+#speech button{background:var(--green);color:white;border-radius:9px}
+#reply{margin-top:9px;font-weight:550;overflow-wrap:anywhere}
+#reply:empty{display:none}
+nav{display:flex;gap:26px;align-items:center;flex-wrap:wrap;margin:24px 0 17px;border-bottom:1px solid var(--line)}
+nav button{border-radius:0;font-size:16px;border-bottom:3px solid transparent;color:var(--muted);padding:10px 2px 13px}
+nav button.active{color:var(--green);border-color:var(--green)}
+.bar{justify-content:space-between;flex-wrap:wrap;margin-bottom:18px;gap:10px}
+.search{width:min(340px,100%);font-size:14px}
+.bar .row{gap:8px;flex-wrap:wrap}
+button.primary{background:var(--green);color:white}
+button.primary:hover,#speech button:hover{background:#226e60}
+.secondary{border:1px solid #cad7cf;background:white}
+select,input.field{border:1px solid #ccd8d1;border-radius:10px;background:white;padding:10px 12px;min-width:0}
+#scope{max-width:230px;font-weight:500}
+#list{border:1px solid var(--line);background:white;border-radius:17px;overflow:hidden}
+.record,.head{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1.25fr) minmax(0,.95fr) 22px;gap:18px;width:100%;padding:16px 22px;align-items:center;text-align:left;font-weight:450;overflow-wrap:anywhere;border-radius:0}
+.record+.record{border-top:1px solid #e8ece8}
+.record:hover{background:#f3f8f4}
+.head{padding:12px 22px;color:var(--muted);font-size:12px;font-weight:650;background:#f0f4ef;letter-spacing:.4px}
+h2{font-size:22px;line-height:1.25;letter-spacing:-.6px}
+.title{font-weight:650}
+.thumb{height:42px;width:42px;object-fit:cover;display:inline-grid;place-items:center;flex:none;border-radius:12px;background:#e6f1ec;color:#28715d}
+.thumb.peach{background:#faecdb;color:#aa5b28}
+small,.muted,.sub{color:var(--muted);font-size:13px;font-weight:450}
+.sub{display:block}
+.cell>span{display:block}
+.flag{color:#8b4d15;background:#fdf0dd;padding:3px 8px;border-radius:8px;display:inline-block;font-size:13px;font-weight:550}
+.empty{text-align:center;padding:48px 16px;max-width:500px;margin:auto}
+.empty p{margin:8px auto 18px;color:var(--muted)}
+.empty .thumb{margin-bottom:12px;width:54px;height:54px}
+.event{display:flex;align-items:flex-start;gap:14px;padding:17px 21px;overflow-wrap:anywhere}
+.event+.event{border-top:1px solid var(--line)}
+.event .thumb{width:36px;height:36px}
+footer{display:flex;justify-content:space-between;align-items:center;margin-top:12px;color:var(--muted);font-size:13px}
+dialog{border:0;border-radius:20px;box-shadow:0 16px 70px #16332a33;color:var(--ink);background:white;padding:24px;width:min(600px,94vw);max-height:92dvh}
+dialog::backdrop{background:#0c292671}
+.top{justify-content:space-between}
+label{display:flex;flex-direction:column;font-size:14px;font-weight:550;gap:5px;margin:12px 0}
+label input,label select{font-weight:400}
+.spot{background:#f4f7f4;border-radius:12px;padding:8px 10px;gap:6px;align-items:flex-end;margin:6px 0}
+.spot label,.grid label{flex:1;min-width:0;margin:0}
+.spot label:nth-child(3){max-width:80px}
+.spot .icon{margin-bottom:3px}
+#form .row:last-child{margin-top:14px;border-top:1px solid var(--line);padding-top:18px}
+.danger,#error{color:#aa3826}
+#error{font-weight:550;margin-top:8px}
+.push{margin-left:auto}
+#notice{display:none;position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#163e39;color:#fff;border-radius:12px;box-shadow:0 6px 28px #193e3644;padding:12px 20px;z-index:10;max-width:85vw}
+#notice.show{display:block}
+.grid{margin:14px 0}
+.photo{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:15px 0}
+@media(max-width:780px){
+main{margin-top:16px}.hero{padding:20px}.art{display:none}.bar .search{width:100%}.bar .row{width:100%;justify-content:space-between}
+.head{display:none}.record{grid-template-columns:minmax(0,1fr) 20px;gap:5px;padding:16px}.cell{grid-column:1;margin-left:54px;font-size:14px}
+.record>ha-icon{grid-column:2;grid-row:1/4}.spot{flex-wrap:wrap}.spot label:first-child,.spot label:nth-child(2){min-width:46%}.spot label:nth-child(3){max-width:none;flex-basis:60%}.spot .icon{margin-left:auto}.spot select,.spot input{width:100%}.flag:before{content:"Home · "}
+#scope{max-width:50%}nav{margin-top:12px;gap:20px}nav button{font-size:14px}
+header{gap:7px;font-size:16px;padding:8px}header button{padding:7px}header svg{width:28px}.hero .row{font-size:13px}
+dialog{padding:16px}#form .row:last-child{gap:4px}#form .row:last-child button{padding:9px}
+}
+`;
+
+class StoragePanel extends HTMLElement {
+  constructor(){
+    super();
+    this.root=this.attachShadow({mode:"open"});
+    this.tab="items";
+    this.scope="";
+    this.query="";
+    this.root.innerHTML=`<style>${styles}</style>
+      <header><button id="menu" title="Menu">${glyph("menu")}</button>${brand} Storage Assistant
+      <div class="actions"><button id="guide" title="Voice guide">${glyph("help-circle-outline")}</button><button id="refresh" title="Refresh">${glyph("refresh")}</button>
+      <button id="export" title="Export inventory as JSON">${glyph("download-outline")}</button></div></header>
+      <main>
+        <section class="hero">
+          <div class="intro"><h1>Household inventory</h1><div class="row" id="counts">Loading inventory…</div>
+          <form id="speech"><span>${glyph("waveform")}</span>
+          <input aria-label="Storage command" maxlength="500" placeholder="Try “Find batteries”" autocomplete="off">
+          <button class="icon" title="Run storage command">${glyph("arrow-right")}</button></form>
+          <div id="reply" role="status"></div></div>${art}
+        </section>
+        <nav>${[["items","Items"],["places","Locations"],["history","History"]].map(([tab,label])=>`<button data-tab="${tab}">${label}</button>`).join("")}</nav>
+        <div class="bar">
+          <div class="search">${glyph("magnify")}<input id="q" type="search" placeholder="Search items or locations" aria-label="Search inventory"></div>
+          <div class="row" id="tools"></div>
+        </div>
+        <section id="list"></section>
+        <footer><span id="size"></span><button id="undo">${glyph("undo")}Undo last edit</button></footer>
+      </main>
+      <dialog><form id="form"></form></dialog><div role="status" id="notice"></div>`;
+    this.$("#menu").onclick=()=>this.dispatchEvent(new CustomEvent("hass-toggle-menu",{bubbles:true,composed:true}));
+    this.$("#guide").onclick=()=>this.guide();
+    this.$("#refresh").onclick=()=>this.load(true);
+    this.$("#export").onclick=()=>{
+      if(!this.data)return;
+      const a=document.createElement("a");
+      a.download="storage-assistant-"+new Date().toISOString().slice(0,10)+".json";
+      a.href=URL.createObjectURL(new Blob([JSON.stringify(this.data,null,2)],{type:"application/json"}));
+      a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+    };
+    this.$("#speech").onsubmit=e=>{
+      e.preventDefault();
+      const input=this.$("#speech input");
+      if(input.value.trim())this.command(input.value.trim());
+    };
+    this.$("#q").oninput=e=>{this.query=e.target.value.toLowerCase().trim();this.drawList()};
+    this.$("#undo").onclick=()=>this.command("Undo last storage change");
+    this.$("nav").onclick=e=>{
+      const t=e.target.closest("button")?.dataset.tab;
+      if(t)this.changeTab(t);
+    };
+    this.$("#list").onclick=e=>{
+      const button=e.target.closest("button");
+      if(!button)return;
+      const {id,create}=button.dataset;
+      if(create)this.editor(create);
+      else if(id)this.editor(this.tab,id);
+    };
+  }
+
+  $(query){return this.root.querySelector(query)}
+  set hass(value){
+    this.ha=value;
+    if(this.isConnected && !this.data)this.load();
+  }
+  connectedCallback(){
+    if(this.ha)this.load();
+    this.poll=setInterval(()=>{if(!document.hidden && !this.$("dialog").open)this.load()},15000);
+  }
+  disconnectedCallback(){clearInterval(this.poll);clearTimeout(this.noticeTimer)}
+  notify(text){
+    const n=this.$("#notice");
+    n.textContent=text;n.className="show";
+    clearTimeout(this.noticeTimer);
+    this.noticeTimer=setTimeout(()=>n.className="",4000);
+  }
+  async request(action, fields={}){
+    const res=await this.ha.callWS({type:"storage_assistant/panel",action,revision:this.data?.revision??-1,...fields});
+    if(res.inventory && (!this.data || res.inventory.revision>=this.data.revision)){
+      this.data=res.inventory;this.draw();
+    }
+    return res;
+  }
+  async load(manual=false){
+    if(this.loading||!this.ha)return;
+    this.loading=true;
+    try{await this.request("list");if(manual)this.notify("Inventory refreshed")}
+    catch(e){this.notify(e.message || "Could not load Storage Assistant")}
+    finally{this.loading=false}
+  }
+  async command(text){
+    const input=this.$("#speech input");
+    if(input.disabled)return;
+    input.disabled=true;
+    try{
+      const res=await this.request("command",{text});
+      input.value="";
+      this.$("#reply").textContent=res.speech;
+      input.placeholder=res.follow?"Reply or say cancel":"Try “Find batteries”";
+      if(text==="Undo last storage change")this.notify(res.speech);
+    }catch(e){this.$("#reply").textContent=e.message}
+    finally{input.disabled=false;input.focus()}
+  }
+  changeTab(tab,scope=""){
+    this.tab=tab;this.scope=scope;
+    this.$("#q").value=this.query="";
+    this.draw();
+  }
+  path(id){
+    const parts=[];
+    while(id){const p=this.data.places[id];parts.unshift(p.name);id=p.parent}
+    return parts.join("  /  ");
+  }
+  contains(id,parent){
+    while(id && id!==parent)id=this.data.places[id].parent;
+    return id===parent;
+  }
+  options(selected,exclude=null){
+    return this.paths.filter(([id])=>!exclude||!this.contains(id,exclude)).map(([id,path])=>
+      `<option value="${esc(id)}" ${selected===id?"selected":""}>${esc(path)}</option>`).join("");
+  }
+  draw(){
+    if(!this.data)return;
+    const {items,places}=this.data;
+    if(this.scope && this.scope!=="away" && !places[this.scope])this.scope="";
+    const n=Object.keys(items).length,m=Object.keys(places).length;
+    const away=Object.values(items).filter(i=>i.spots.some(p=>p.at!==p.home)).length;
+    this.paths=Object.keys(places).map(id=>[id,this.path(id)]).sort((a,b)=>a[1].localeCompare(b[1],undefined,{numeric:true}));
+    this.$("#counts").innerHTML=`<span>${n} item${n===1?"":"s"}</span><span>${m} location${m===1?"":"s"}</span><button id="away">${away} to put away</button>`;
+    this.$("#away").onclick=()=>this.changeTab("items","away");
+    this.root.querySelectorAll("[data-tab]").forEach(b=>{
+      b.classList.toggle("active",b.dataset.tab===this.tab);
+      b.setAttribute("aria-pressed",b.dataset.tab===this.tab);
+    });
+    this.$("#q").placeholder={items:"Search items or locations",places:"Search locations",history:"Search changes"}[this.tab];
+    const isItem=this.tab==="items";
+    this.$("#tools").innerHTML=this.tab==="history"?"":`
+      ${isItem?`<select id="scope" aria-label="Filter by location"><option value="">All locations</option>
+      <option value="away">To put away</option>${this.options(this.scope)}</select>`:""}
+      <button id="create" class="primary">${glyph("plus")}Add ${isItem?"item":"location"}</button>`;
+    if(this.$("#create"))this.$("#create").onclick=()=>this.editor(this.tab);
+    if(isItem){
+      this.$("#scope").value=this.scope;
+      this.$("#scope").onchange=e=>{this.scope=e.target.value;this.drawList()};
+    }
+    this.drawList();
+  }
+  thumbnail(item,icon,peach=false){
+    return item.photo?`<img alt="" class="thumb" src="${esc(item.photo)}">`:
+      `<span class="thumb ${peach?"peach":""}">${glyph(icon)}</span>`;
+  }
+  drawList(){
+    if(!this.data)return;
+    const {items,places,history}=this.data;
+    const search=s=>s.toLowerCase().includes(this.query);
+    const heading=labels=>`<div class="head">${labels.map(l=>`<span>${l}</span>`).join("")}</div>`;
+    let rows=[],head="";
+    if(this.tab==="items"){
+      head=heading(["Item","Current location","Usual home"]);
+      const lines=(spots,render)=>`<span class="cell">${spots.map(p=>`<span>${render(p)}</span>`).join("")}</span>`;
+      for(const [id,i] of Object.entries(items).sort((a,b)=>a[1].name.localeCompare(b[1].name))){
+        const away=i.spots.some(p=>p.at!==p.home);
+        if(this.scope==="away"?!away:this.scope && !i.spots.some(p=>this.contains(p.at,this.scope)))continue;
+        if(!search([i.name,...i.aliases,...i.spots.flatMap(p=>[this.path(p.at),this.path(p.home)])].join(" ")))continue;
+        const count=i.spots.length;
+        rows.push(`<button class="record" data-id="${esc(id)}">
+          <span class="title">${this.thumbnail(i,"package-variant-closed",away)}
+          <span>${esc(i.name)}${count>1?`<span class="sub">${count} locations</span>`:""}</span></span>
+          ${lines(i.spots,p=>esc(this.path(p.at))+(p.qty!==null?` <b>× ${esc(p.qty)}</b>`:""))}
+          ${lines(i.spots,p=>p.at===p.home?`<small>At home</small>`:`<span class="flag">${esc(this.path(p.home))}</span>`)}
+          ${glyph("chevron-right")}</button>`);
+      }
+    } else if(this.tab==="places"){
+      head=heading(["Location","Inside","Contents"]);
+      for(const [id,path] of this.paths){
+        const p=places[id];
+        if(!search([path,...p.aliases].join(" ")))continue;
+        const count=Object.values(items).filter(i=>i.spots.some(s=>this.contains(s.at,id))).length;
+        rows.push(`<button class="record" data-id="${esc(id)}">
+          <span class="title">${this.thumbnail(p,p.parent?"archive-outline":"home-outline")}${esc(p.name)}</span>
+          <span class="cell">${esc(this.path(p.parent)||"Home")}</span>
+          <span class="cell muted">${count?count+(count===1?" item":" items"):"Empty"}</span>${glyph("chevron-right")}</button>`);
+      }
+    }else{
+      rows=history.filter(e=>search(e.text)).map(e=>`<div class="event">${this.thumbnail({},"history")}
+        <div>${esc(e.text)}<span class="sub">${esc(new Date(e.at).toLocaleString())}</span></div></div>`);
+    }
+    let empty=`<h2>No matches</h2><p>Try a different search or location.</p>`;
+    if(!this.query && !this.scope){
+      if(this.tab==="history")empty=`<h2>No changes yet</h2><p>Your most recent 200 changes will appear here.</p>`;
+      else empty=`<h2>${this.tab==="places"?"Where do you keep things?":"Remember your first item"}</h2>
+        <p>Try saying “Store batteries in the kitchen drawer” to Assist. It can create the location as you go.</p>
+        <button class="secondary" data-create="places">${glyph("plus")}Add a location</button>`;
+    }else if(this.scope==="away"&&!this.query)empty=`<h2>Everything is home</h2><p>No items need putting away.</p>`;
+    this.$("#list").innerHTML=rows.length?head+rows.join(""):`<div class="empty">${this.thumbnail({},"archive-outline")}${empty}</div>`;
+    this.$("#size").textContent=rows.length+" "+(rows.length===1?"entry":"entries");
+  }
+
+  guide(){
+    const form=this.$("#form");
+    const phrases=[
+      ["Store resistors in Kallax drawer D1","Create locations as you speak."],
+      ["Store resistors in drawer D2","Say “move” to change the home or “add” to keep both."],
+      ["Find resistors","Hear each current location and any different usual home."],
+      ["Take the multimeter to the office","Record a temporary location."],
+      ["Put the multimeter back","Return it to its usual home."],
+      ["What needs putting away?","List items away from home."],
+      ["Start tidying in Kallax drawer D1","List items, say “next drawer D2”, then “finished”."],
+      ["Undo that","Reverse your most recent change within four minutes."]
+    ];
+    form.innerHTML=`<div class="top"><h2>Voice guide</h2><button type="button" class="icon" id="close" title="Close">${glyph("close")}</button></div>
+    <p>Select Storage Assistant as your Assist conversation agent. Speak a phrase or choose one below to try it in the command box.</p>
+    ${phrases.map(([text,hint])=>`<button type="button" class="record" style="grid-template-columns:1fr auto;padding:13px 0" data-phrase="${esc(text)}"><span><strong>${esc(text)}</strong><span class="sub">${esc(hint)}</span></span>${glyph("arrow-top-right")}</button>`).join("")}`;
+    this.$("#close").onclick=()=>this.$("dialog").close();
+    form.querySelectorAll("[data-phrase]").forEach(b=>b.onclick=()=>{
+      this.$("dialog").close();
+      const field=this.$("#speech input");
+      field.value=b.dataset.phrase;
+      field.focus();
+    });
+    this.$("dialog").showModal();
+  }
+  editor(kind,id){
+    const dialog=this.$("dialog"),form=this.$("#form");
+    const isItem=kind==="items",record=this.data[kind][id]||{};
+    const revision=this.data.revision;
+    const label=isItem?"item":"location";
+    if(isItem&&!this.paths.length){
+      this.notify("Add the first location, then add your item.");
+      return this.editor("places");
+    }
+    const close=()=>dialog.close();
+    form.innerHTML=`<div class="top"><h2>${id?"Edit":"Add"} ${label}</h2>
+      <button type="button" class="icon" id="close" title="Close">${glyph("close")}</button></div>
+      <label>Name<input class="field" name="title" autofocus required maxlength="120" placeholder="${isItem?"e.g. Spare keys":"e.g. Kitchen drawer"}" value="${esc(record.name)}"></label>
+      <label>Other names for voice searches<input class="field" name="aliases" placeholder="Separate with commas" value="${esc(record.aliases?.join(", "))}"></label>
+      ${isItem?`<div id="spots"></div><button type="button" id="another">${glyph("plus")}Another location</button>`:
+        `<label>Inside<select name="parent"><option value="">Home</option>${this.options(record.parent,id)}</select></label>
+        ${id?`<button type="button" id="contents">${glyph("magnify")}View contents</button>`:`
+          <details><summary>Create labelled compartments</summary>
+          <div class="row grid">
+          <label>Rows (A–Z)<input class="field" name="rows" type="number" min="1" max="26" placeholder="4"></label>
+          <label>Columns (1–26)<input class="field" name="columns" type="number" min="1" max="26" placeholder="4"></label>
+          </div><small>For a shelving unit or cabinet. Four rows and four columns creates A1 to D4.</small></details>`}`}
+      <div class="photo"><span id="photo"></span><input id="upload" type="file" accept="image/*" hidden>
+      <button type="button" class="secondary" id="choose">${glyph("camera-outline")}Photo</button>
+      <button type="button" id="remove-photo">Remove photo</button></div>
+      <div id="error" role="alert"></div><div class="row">
+      ${id?`<button type="button" id="delete" class="danger">Delete</button>`:""}
+      <button type="button" id="cancel" class="push">Cancel</button><button class="primary" type="submit">Save ${label}</button></div>`;
+    this.$("#cancel").onclick=this.$("#close").onclick=close;
+    if(this.$("#contents"))this.$("#contents").onclick=()=>{close();this.changeTab("items",id)};
+    const addSpot=(spot={})=>{
+      const div=document.createElement("div");
+      div.className="spot";
+      div.innerHTML=`<label>Usual home<select name="home">${this.options(spot.home||this.scope)}</select></label>
+        <label>Current location<select name="at"><option value="">Same as home</option>${this.options(spot.at!==spot.home?spot.at:null)}</select></label>
+        <label>Count<input name="qty" class="field" type="number" min="1" max="999999999" placeholder="—" value="${esc(spot.qty)}"></label>
+        <button type="button" class="icon" title="Remove location">${glyph("minus-circle-outline")}</button>`;
+      this.$("#spots").append(div);
+      div.querySelector("button").onclick=()=>{
+        if(this.$("#spots").children.length>1)div.remove();
+        else this.$("#error").textContent="An item needs at least one location.";
+      };
+    };
+    if(isItem){
+      (record.spots||[{}]).forEach(addSpot);
+      this.$("#another").onclick=()=>addSpot();
+    }
+    let photo=record.photo;
+    const showPhoto=()=>{
+      this.$("#photo").innerHTML=this.thumbnail({photo},isItem?"package-variant-closed":"archive-outline");
+      this.$("#remove-photo").hidden=!photo;
+      this.$("#remove-photo").style.display=photo?"":"none";
+    };
+    showPhoto();
+    this.$("#choose").onclick=()=>this.$("#upload").click();
+    this.$("#remove-photo").onclick=()=>{photo="";showPhoto()};
+    const submit=form.querySelector('[type="submit"]');
+    const error=this.$("#error");
+    this.$("#upload").onchange=async e=>{
+      const file=e.target.files[0];
+      if(!file)return;
+      submit.disabled=true;
+      try{
+        const img=await createImageBitmap(file);
+        const scale=Math.min(1,460/Math.max(img.width,img.height));
+        const canvas=document.createElement("canvas");
+        canvas.width=Math.max(1,Math.round(img.width*scale));
+        canvas.height=Math.max(1,Math.round(img.height*scale));
+        canvas.getContext("2d").drawImage(img,0,0,canvas.width,canvas.height);
+        img.close();
+        const jpeg=canvas.toDataURL("image/jpeg",.74);
+        if(jpeg.length>160000)throw Error();
+        if(form.contains(submit)){photo=jpeg;showPhoto();error.textContent=""}
+      }catch{error.textContent="Could not prepare this photo. Try a smaller image."}
+      finally{submit.disabled=false}
+    };
+    const apply=async(action,fields)=>{
+      submit.disabled=true;
+      try{
+        const res=await this.request(action,{fields,revision});
+        close();this.notify(res.speech);
+      }catch(e){error.textContent=e.message||"Could not save changes"}
+      finally{submit.disabled=false}
+    };
+    if(id)this.$("#delete").onclick=()=>{
+      if(confirm("Delete "+record.name+" from Storage Assistant?"))apply("delete",{kind,identifier:id});
+    };
+    form.onsubmit=e=>{
+      e.preventDefault();
+      const data=new FormData(form);
+      const fields={kind,name:data.get("title"),aliases:data.get("aliases").split(",").map(s=>s.trim()).filter(Boolean)};
+      if(id)fields.identifier=id;
+      if(photo!==record.photo)fields.photo=photo;
+      if(isItem)fields.spots=data.getAll("home").map((home,i)=>({
+        home,at:data.getAll("at")[i]||home,qty:Number(data.getAll("qty")[i])||null
+      }));
+      else{
+        fields.parent=data.get("parent");
+        if(data.get("rows")||data.get("columns")){
+          fields.rows=Number(data.get("rows"));fields.columns=Number(data.get("columns"));
+          if(!fields.rows||!fields.columns){error.textContent="Enter both rows and columns.";return}
+        }
+      }
+      apply("save",fields);
+    };
+    dialog.showModal();
+  }
+}
+if(!customElements.get("storage-assistant-panel"))customElements.define("storage-assistant-panel",StoragePanel);

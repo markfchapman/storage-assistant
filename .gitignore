@@ -1,0 +1,14 @@
+.venv/
+.ha-test/
+.ha314/
+*.py[cod]
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+dist/
+node_modules/
+.env
+.storage/
+*.log
+pytest-of-*/
+.coverage

@@ -1,0 +1,533 @@
+"""English storage commands and short-lived, per-conversation follow-ups."""
+
+import re
+from dataclasses import dataclass, field
+
+from .inventory import (
+    Ambiguous,
+    Inventory,
+    Problem,
+    clean,
+    counted,
+    key,
+    location,
+    name,
+    new_id,
+    spoken,
+)
+
+
+@dataclass
+class Request:
+    action: str
+    item: str
+    destination: str = ""
+    source: str = ""
+    qty: int | None = None
+
+
+@dataclass
+class Session:
+    pending: Request | None = None
+    question: str = ""
+    queue: list[Request] = field(default_factory=list)
+    tidy: bool = False
+    room: str = ""
+    target: str = ""
+    total: int = 0
+    visited: set[str] = field(default_factory=set)
+    last_item: str = ""
+    last_at: str = ""
+    last_action: str = ""
+    revision: int = 0
+    expires: float = 0
+
+
+@dataclass
+class Reply:
+    text: str
+    follow_up: bool = False
+    unknown_item: bool = False
+
+
+def match(pattern, text):
+    return re.fullmatch(pattern, text, re.IGNORECASE)
+
+
+def split_location(raw, inv):
+    """Also accept 'Store hard drives, Ikea Kallax cupboard A1' without a preposition."""
+    if m := match(r"(.+?)(?:, *| (?:in(?:to)?|inside|at|on|to) )(.+)", raw):
+        return m[1], m[2]
+    if m := match(r"(.+?) (under|above|behind|next to) (.+)", raw):
+        return m[1], m[2] + " " + m[3]
+    if m := match(r"(.+?) ((?:(?:ikea )?kal+ax+|drawer|cupboard|shelf|box) .+)", raw):
+        return m[1], m[2]
+    if m := match(
+        r"(.+?) ([a-z]\s?(?:\d+|one|two|three|four|five|six|seven|eight|nine))", raw
+    ):
+        return m[1], m[2]
+    words = raw.split()
+    for i in range(1, len(words)):
+        tail = " ".join(words[i:])
+        if inv.place_matches(tail):
+            return " ".join(words[:i]), tail
+    return raw, ""
+
+
+def split_source(raw):
+    if m := match(r"(.+?) from (.+)", raw):
+        return m[1], m[2]
+    return raw, ""
+
+
+class Dialogue:
+    def __init__(self, inv: Inventory, session: Session, area=None):
+        self.area = area
+        self.inv = inv
+        self.s = session
+        self.changes = []
+
+    def ask(self, request, reason, prompt):
+        self.s.pending = request
+        self.s.question = reason
+        return Reply(prompt, True)
+
+    def respond(self, text):
+        if self.s.tidy:
+            return Reply(text + " What else?", True)
+        return Reply(text)
+
+    def turn(self, raw):
+        s = self.s
+        text = re.sub(
+            r"^(?:please |(?:ok|okay|hey) nabu[, ]+)",
+            "",
+            clean(raw),
+            flags=re.IGNORECASE,
+        )
+        text = re.sub(r"[, ]+please$", "", text, flags=re.IGNORECASE)
+        if not text or len(text) > 500:
+            raise Problem("Please use a shorter storage command.")
+        if match(
+            r"(?:store|put|take|move|i've (?:taken|put)) .+ (?:here|in this room)", text
+        ):
+            if not self.area:
+                return Reply(
+                    "This device has no assigned room. Please include the location."
+                )
+            text = re.sub(
+                r" (?:here|in this room)$",
+                lambda _: " in " + self.area,
+                text,
+                flags=re.I,
+            )
+        if (s.tidy or s.pending) and match(
+            r"(?:i'm |all )?(finished|done|stop|finish|cancel|no(?: thanks)?|that's (?:it|all)|end)(?: tidying| tidying mode)?",
+            text,
+        ):
+            if s.tidy:
+                total, places = s.total, len(s.visited)
+                result = f"Finished. Recorded {total} item{'s' if total != 1 else ''} across {places} location{'s' if places != 1 else ''}."
+            else:
+                result = "Cancelled. Nothing changed."
+            s.pending = None
+            s.queue.clear()
+            s.tidy = False
+            s.room = s.target = ""
+            return Reply(result)
+        if s.pending:
+            return self.follow_up(text)
+        # Do not intercept common media, shopping list and timer commands.
+        if not s.tidy and match(
+            r"(?:put on .+|(?:add|remove) .+ (?:to|from) (?:my |the )?.*list|(?:what's|what is) on .+|(?:take|use) (?:a |an )?(?:photo|picture|snapshot|note|timer|break).*)",
+            text,
+        ):
+            return None
+        if m := match(r"(?:no[, ]+)?i (?:said|meant) (.+)", text):
+            if not s.last_at or s.revision != self.inv.data["revision"]:
+                return None
+            old = self.inv.places[s.last_at]
+            corrected = location(m[1])
+            if match(r"[a-z]\d+", corrected) and (
+                prefix := match(r"(drawer|cupboard|shelf|box) .+", old["name"])
+            ):
+                corrected = prefix[1] + " " + corrected
+            return self.run(
+                Request(
+                    s.last_action,
+                    s.last_item,
+                    corrected,
+                    self.inv.path(s.last_at).replace(" / ", " "),
+                )
+            )
+        if m := match(
+            r"(?:where (?:does|do) (.+) (?:belong|usually go|live)|what(?:'s| is) (?:the )?usual home (?:for|of) (.+))",
+            text,
+        ):
+            item = self.inv.item(m[1] or m[2])
+            homes = spoken(self.inv.say(p["home"]) for p in item["spots"])
+            return self.respond(f"I usually keep {item['name']} in {homes}.")
+        if m := match(
+            r"(?:also call|add an alias for) (.+?) (?:as |called )?(.+)", text
+        ):
+            # Match the longest saved name to split two spoken phrases.
+            words = (m[1] + " " + m[2]).split()
+            for i in range(len(words) - 1, 0, -1):
+                original = " ".join(words[:i])
+                iid = self.inv.item_id(original)
+                places = self.inv.place_matches(original)
+                if not iid and len(places) != 1:
+                    continue
+                kind, identifier = ("items", iid) if iid else ("places", places[0])
+                record = self.inv.data[kind][identifier]
+                alias = name(
+                    re.sub(r"^(?:as |called )", "", " ".join(words[i:]), flags=re.I)
+                )
+                self.inv.edit(
+                    kind,
+                    identifier,
+                    record["name"],
+                    [*record["aliases"], alias],
+                    record.get("parent"),
+                )
+                message = f"I'll also call {record['name']} {alias}."
+                self.changes.append(message)
+                return self.respond(message)
+            return self.respond("Please give the saved name first, then the alias.")
+        if m := match(
+            r"(?:(?:start|begin|enter|open) (?:a )?(?:tidying(?: mode| session)?|tidy mode)|i'm organi[sz]ing|let's tidy)(?: (?:in )?(.+))?",
+            text,
+        ):
+            return self.start(m[1])
+        if m := match(r"let's organi[sz]e(?: (.+))?", text):
+            return self.start(None, m[1])
+        if s.tidy:
+            if not s.target:
+                return self.select(text)
+            if m := match(
+                r"(?:next (?:drawer|location|box|shelf|cupboard)|switch to|now in)[, ]+(.+)",
+                text,
+            ):
+                target = m[1]
+                prefix = match(r"next (drawer|shelf|cupboard|box)[, ]+.+", text)
+                if prefix and match(r"[a-z]?\d+", location(target)):
+                    target = prefix[1] + " " + target
+                return self.select(target, sibling=True)
+            if match(r"next(?: drawer| location)?", text):
+                s.target = ""
+                return Reply("Which location next?", True)
+        if match(
+            r"(?:what (?:needs|do i need|have i got that needs) (?:to be |to )?put(?:ting)? (?:away|back)|what(?:'s| is) (?:out of place|away from home)|list (?:items )?away from home)",
+            text,
+        ):
+            return self.respond(self.inv.away())
+        if m := match(
+            r"(?:what(?:'s| is| do i have) (?:stored )?(?:in|inside|on)|list (?:the )?(?:contents of|items in)) (.+)",
+            text,
+        ):
+            return self.respond(self.inv.contents(m[1]))
+        if m := match(
+            r"(?:find|locate|where (?:are|is|did i (?:put|leave|store)|can i find|have i put)|where's|do i have(?: any)?) (.+)",
+            text,
+        ):
+            answer = self.respond(self.inv.find(m[1]))
+            answer.unknown_item = answer.text.startswith("I don't have a record of ")
+            return answer
+        if m := match(r"how many (.+?) (?:do i have|are there)(?: in (.+))?", text):
+            item = self.inv.item(m[1])
+            ids = (
+                self.inv.descendants(self.inv.resolve(m[2]))
+                if m[2]
+                else self.inv.places
+            )
+            counts = [p["qty"] for p in item["spots"] if p["at"] in ids]
+            if not counts:
+                return self.respond("None recorded there.")
+            total = sum(q for q in counts if q is not None)
+            if None in counts:
+                return self.respond(
+                    (f"I've counted {total}. " if total else "")
+                    + "Some quantities are unknown."
+                )
+            return self.respond(f"You have {total} {item['name']}.")
+        if m := match(
+            r"(?:when did i (?:last )?(?:move|store|put away)|show history for) (.+)",
+            text,
+        ):
+            needle = key(name(m[1]))
+            for event in self.inv.data["history"]:
+                if " move " in key(text) and "moved " not in key(event["text"]):
+                    continue
+                if needle in key(event["text"]):
+                    return self.respond(f"{event['at'][:10]}. {event['text']}")
+            return self.respond("No recent changes found for that item.")
+        if m := match(
+            r"(?:create|define|add) (?:a )?(?:storage )?location (?:called |named )?(.+)",
+            text,
+        ):
+            count = len(self.inv.places)
+            pid = self.inv.resolve(m[1], create=True)
+            if len(self.inv.places) == count:
+                return self.respond(f"{self.inv.say(pid)} is already defined.")
+            message = f"Created {self.inv.say(pid)}."
+            self.changes.append(message)
+            return self.respond(message)
+        if m := match(
+            r"(?:i(?:'ve| have)? )?(?:put (.+) back(?: from (.+))?|return(?:ed)? (.+?)(?: home| to (?:its|their) usual (?:home|place))?(?: from (.+))?)",
+            text,
+        ):
+            item = m[1] or m[3]
+            if key(item) in ("it", "them") and s.last_item:
+                item = s.last_item
+            return self.run(Request("return", name(item), source=m[2] or m[4] or ""))
+        if m := match(r"(?:i(?:'ve| have)? )?(?:used|use|consumed) (.+)", text):
+            item, source = split_source(m[1])
+            title, qty = counted(item)
+            return self.run(Request("use", title, source=source, qty=qty or 1))
+        if m := match(r"(?:forget|remove) (.+?) from (.+)", text):
+            return self.run(Request("remove", name(m[1]), source=m[2]))
+        if m := match(
+            r"(?:i(?:'ve| have)? )?(?:taken|took|take|borrow|temporarily move) (.+)",
+            text,
+        ):
+            item, dest = split_location(m[1], self.inv)
+            item, source = split_source(item)
+            return self.run(Request("take", name(item), dest, source))
+        if m := match(
+            r"(?:i(?:'ve| have)? )?move(?:d)? (all )?(.+?) (?:in(?:to)?|to) (.+)", text
+        ):
+            title, source = split_source(m[2])
+            title = name(title)
+            if not self.inv.item_id(title) and self.inv.place_matches(title):
+                pid = self.inv.resolve(title)
+                p = self.inv.places[pid]
+                parent = self.inv.resolve(m[3], create=True)
+                self.inv.edit("places", pid, p["name"], p["aliases"], parent)
+                message = f"Moved {title} and its contents to {self.inv.say(parent)}."
+                self.changes.append(message)
+                return self.respond(message)
+            return self.run(Request("all" if m[1] else "move", title, m[3], source))
+        if m := match(
+            r"(?:remember (?:that )?)?(?:i(?:'ve| have)? (?:just )?)?(also )?(?:store|stored|put|keep|left|placed|add) (.+)",
+            text,
+        ):
+            item, dest = split_location(m[2], self.inv)
+            if (
+                not s.tidy
+                and not dest
+                and not match(r"(?:please )?(?:also )?store .+", text)
+            ):
+                return None
+            if s.tidy and not dest:
+                return self.batch(item)
+            title, qty = counted(item)
+            return self.run(Request("add" if m[1] else "store", title, dest, qty=qty))
+        if s.tidy:
+            return self.batch(text)
+        return None
+
+    def start(self, target, room=None):
+        s = self.s
+        s.tidy = True
+        s.total = 0
+        s.visited.clear()
+        s.room = name(room) if room else ""
+        s.target = ""
+        if target:
+            return self.select(target)
+        return Reply("Which location are we starting with?", True)
+
+    def select(self, text, sibling=False):
+        s = self.s
+        old = len(self.inv.places)
+        parent = None
+        if sibling and s.target and match(r"(drawer|shelf|box|cupboard) .+", text):
+            parent = self.inv.places[s.target]["parent"]
+        if not parent and s.room:
+            parent = self.inv.resolve(s.room, create=True)
+
+        s.target = self.inv.resolve(text, create=True, parent=parent)
+        if old != len(self.inv.places):
+            self.changes.append(f"Created {self.inv.say(s.target)}.")
+        return Reply(f"Ready for {self.inv.say(s.target)}. What are you storing?", True)
+
+    def batch(self, text):
+        text = re.sub(r"^(?:yes[, ]+|and )", "", text, flags=re.IGNORECASE)
+        parts = re.split(r",\s*(?:and )?|\s+and\s+", text, flags=re.IGNORECASE)
+        requests = []
+        for part in parts:
+            title, qty = counted(part)
+            requests.append(Request("store", title, qty=qty))
+        self.s.queue.extend(requests[1:])
+        return self.run(requests[0])
+
+    def follow_up(self, text):
+        s = self.s
+        r = s.pending
+        if s.question == "move_add":
+            if match(r"(?:also |just )?(?:add|another|keep both|both)(?: .*)?", text):
+                r.action = "add"
+            elif match(r"move(?: .*)?", text):
+                r.action = "move"
+                if m := match(r"move (?:them |it )?from (.+)", text):
+                    r.source = m[1]
+            else:
+                return Reply("Please say move, add, or cancel.", True)
+        elif s.question == "source":
+            r.source = re.sub(r"^from ", "", text, flags=re.IGNORECASE)
+        elif s.question == "destination":
+            r.destination = re.sub(r"^(?:in|to) ", "", text, flags=re.IGNORECASE)
+        s.pending = None
+        s.question = ""
+        return self.run(r)
+
+    def run(self, request):
+        messages = []
+        while True:
+            response = self.apply(request)
+            if isinstance(response, Reply):
+                if messages:
+                    response.text = " ".join(messages) + " " + response.text
+                return response
+            messages.append(response)
+            if not self.s.queue:
+                break
+            request = self.s.queue.pop(0)
+        return self.respond(" ".join(messages))
+
+    def apply(self, r):
+        inv, s = self.inv, self.s
+        iid = inv.item_id(r.item)
+        item = inv.items.get(iid)
+        spots = item["spots"] if item else []
+        action = r.action
+        if action not in ("store", "add") and not item:
+            raise Problem(
+                f"I don't have a record of {r.item}. Store it at its usual home first."
+            )
+        pid = None
+        if action in ("store", "add", "move", "take", "all"):
+            if not r.destination and not s.target:
+                return self.ask(r, "destination", f"Where should I put {r.item}?")
+            if r.destination:
+                try:
+                    pid = inv.resolve(r.destination)
+                except Ambiguous as err:
+                    return self.ask(r, "destination", str(err))
+                except Problem:
+                    pass
+            else:
+                pid = s.target
+            if action in ("store", "add"):
+                if any(p["at"] == pid for p in spots):
+                    return f"I already have {item['name']} in {inv.say(pid)}."
+                if action == "store" and spots:
+                    return self.ask(
+                        r,
+                        "move_add",
+                        f"I already have {item['name']} in {spoken(inv.say(p['at']) for p in spots)}. Move or add another location?",
+                    )
+                if any(p["home"] == pid for p in spots):
+                    raise Problem("That's already a usual home. Say put the item back.")
+        spot = None
+        if action in ("move", "take", "return", "use", "remove"):
+            choices = spots
+            if action == "return":
+                choices = [p for p in spots if p["at"] != p["home"]]
+                if not choices:
+                    return f"{item['name']} is already home."
+            if r.source:
+                try:
+                    ids = inv.descendants(inv.resolve(r.source))
+                except Ambiguous:
+                    ids = set()
+                except Problem:
+                    # "from the kitchen" may refer to a single "kitchen drawer".
+                    prefix = key(location(r.source)) + " "
+                    ids = {
+                        p["at"]
+                        for p in choices
+                        if key(inv.places[p["at"]]["name"]).startswith(prefix)
+                    }
+                choices = [p for p in choices if p["at"] in ids]
+            if len(choices) != 1:
+                options = spoken(inv.say(p["at"]) for p in spots)
+                return self.ask(
+                    r, "source", f"Which location should I use for {r.item}? {options}?"
+                )
+            spot = choices[0]
+        if action in ("store", "add", "move", "take", "all") and not pid:
+            parent = None
+            # D2 following D1 means a sibling when the cabinet is unambiguous.
+            if spots and match(
+                r"(?:(?:drawer|cupboard|shelf|box) )?[a-z]\d+", location(r.destination)
+            ):
+                parents = {
+                    inv.places[p["at"]]["parent"] for p in ([spot] if spot else spots)
+                }
+                if len(parents) == 1:
+                    parent = parents.pop()
+            pid = inv.resolve(r.destination, create=True, parent=parent)
+        if action in ("store", "add"):
+            if not item:
+                item = {"name": r.item, "aliases": [], "spots": spots}
+                inv.items[new_id()] = item
+            spots.append({"home": pid, "at": pid, "qty": r.qty})
+            desc = f"{r.qty} " if r.qty is not None else ""
+            message = f"Stored {desc}{item['name']} in {inv.say(pid)}."
+        elif action in ("take", "return", "move"):
+            if action == "return":
+                pid = spot["home"]
+            if any(p != spot and pid in (p["at"], p["home"]) for p in spots):
+                raise Problem(
+                    "Another batch already uses that location. Please choose a different one."
+                )
+            old = spot["at"]
+            spot["at"] = pid
+            if action == "move":
+                if r.qty is not None and spot["qty"] not in (None, r.qty):
+                    raise Problem(
+                        "That count differs from the stored quantity. To move the whole batch, leave out the count."
+                    )
+                if r.qty is not None:
+                    spot["qty"] = r.qty
+                spot["home"] = pid
+            verb = {"take": "Took", "return": "Returned", "move": "Moved"}[action]
+            message = f"{verb} {item['name']} from {inv.say(old)} to {inv.say(pid)}."
+        elif action == "all":
+            if any(p["qty"] is None for p in spots) and any(
+                p["qty"] is not None for p in spots
+            ):
+                raise Problem(
+                    "Some quantities are unknown. Please move each batch separately."
+                )
+            qty = sum(p["qty"] for p in spots) if spots[0]["qty"] is not None else None
+            spots[:] = [{"at": pid, "home": pid, "qty": qty}]
+            message = f"Moved all {item['name']} to {inv.say(pid)}."
+        elif action in ("remove", "use"):
+            if action == "use":
+                if spot["qty"] is None:
+                    raise Problem("I don't have a quantity for that item.")
+                if r.qty > spot["qty"]:
+                    raise Problem(f"Only {spot['qty']} recorded there.")
+                spot["qty"] -= r.qty
+                message = f"{spot['qty']} {item['name']} left in {inv.say(spot['at'])}."
+            else:
+                message = f"Removed {item['name']} from {inv.say(spot['at'])}."
+            if action == "remove" or not spot["qty"]:
+                spots.remove(spot)
+                if not spots:
+                    del inv.items[iid]
+        self.changes.append(message)
+        s.last_item = item["name"]
+        s.last_at = (
+            pid
+            if action in ("store", "add", "move", "take") and not self.s.tidy
+            else ""
+        )
+        s.last_action = "take" if action == "take" else "move"
+        if s.tidy and pid:
+            s.total += 1
+            s.visited.add(pid)
+            return f"Added {item['name']}."
+        return message

@@ -1,0 +1,148 @@
+"""Serialise changes, commit per utterance and isolate unfinished conversations."""
+
+import asyncio
+import time
+from copy import deepcopy
+from datetime import UTC, datetime
+
+from .inventory import Inventory, Problem, blank, key, name, new_id
+from .speech import Dialogue, Reply, Session
+
+SESSION_SECONDS = 240
+
+
+class Manager:
+    def __init__(self, store, data, options=None):
+        self.store = store
+        self.data = data if data is not None else blank()
+        self.options = options or {}
+        self.lock = asyncio.Lock()
+        self.sessions = {}
+        self.undo = None
+
+    async def commit(self, new, text, owner):
+        now = datetime.now(UTC).isoformat(timespec="seconds")
+        new["history"] = [{"at": now, "text": text}, *self.data["history"][:199]]
+        new["revision"] = self.data["revision"] + 1
+        await self.store.async_save(new)
+        self.undo = (owner, self.data, time.monotonic() + SESSION_SECONDS)
+        self.data = new
+
+    async def command(self, raw, session_id, owner=None, area=None):
+        owner = owner or session_id
+        async with self.lock:
+            now = time.monotonic()
+            self.sessions = {
+                sid: s for sid, s in self.sessions.items() if s.expires > now
+            }
+            s = deepcopy(self.sessions.get(session_id, Session()))
+            if key(raw) in (
+                "undo that",
+                "undo last storage change",
+                "undo storage",
+                "undo",
+            ):
+                if not self.undo or self.undo[0] != owner or self.undo[2] < now:
+                    return Reply("There's no recent storage change I can undo here.")
+                await self.commit(
+                    deepcopy(self.undo[1]), "Undid the last change.", owner
+                )
+                self.undo = None
+                self.sessions.pop(session_id, None)
+                return Reply("Undone.")
+            if s.pending and s.revision != self.data["revision"]:
+                self.sessions.pop(session_id, None)
+                return Reply(
+                    "The inventory changed. Please repeat the storage command."
+                )
+            if s.target and s.target not in self.data["places"]:
+                self.sessions.pop(session_id, None)
+                return Reply("That location was removed. Please restart tidying.")
+            if s.revision != self.data["revision"]:
+                s.last_at = ""
+            draft = deepcopy(self.data)
+            dialogue = Dialogue(Inventory(draft), s, area)
+            try:
+                reply = dialogue.turn(raw)
+            except Problem as err:
+                # A rejected batch changes neither the inventory nor the pending question.
+                old = self.sessions.get(session_id)
+                pending = bool(old and (old.pending or old.tidy))
+                return Reply(
+                    str(err) + (" Try again or say cancel." if pending else ""), pending
+                )
+            if reply is None:
+                return None
+            if dialogue.changes:
+                await self.commit(draft, " ".join(dialogue.changes), owner)
+            s.revision = self.data["revision"]
+            s.expires = now + SESSION_SECONDS
+            if s.pending or s.tidy or s.last_item:
+                self.sessions[session_id] = s
+            else:
+                self.sessions.pop(session_id, None)
+            return reply
+
+    async def edit(self, command, fields, owner, revision):
+        """Apply one panel edit to a snapshot. Reject edits to a stale view."""
+        async with self.lock:
+            if revision != self.data["revision"]:
+                raise Problem("Inventory changed. Refresh before saving.")
+            draft = deepcopy(self.data)
+            inv = Inventory(draft)
+            kind = fields.get("kind")
+            if kind not in ("places", "items"):
+                raise Problem("Unknown record type.")
+            identifier = fields.get("identifier")
+            if command == "delete":
+                message = f"Removed {inv.delete(kind, identifier)}."
+            elif command == "save":
+                title = name(fields["name"])
+                parent = fields.get("parent") or None
+                created = not identifier
+                if created:
+                    if kind == "places":
+                        identifier = inv.add_place(title, parent)
+                    else:
+                        identifier = new_id()
+                        inv.items[identifier] = {"spots": []}
+                inv.edit(
+                    kind,
+                    identifier,
+                    title,
+                    fields.get("aliases", []),
+                    parent,
+                    fields.get("photo"),
+                )
+                if kind == "items":
+                    spots = fields["spots"]
+                    used = set()
+                    if not spots or len(spots) > 100:
+                        raise Problem("Select between 1 and 100 locations.")
+                    for spot in spots:
+                        if spot["qty"] is not None and (
+                            type(spot["qty"]) is not int
+                            or not 1 <= spot["qty"] <= 999999999
+                        ):
+                            raise Problem(
+                                "Enter a positive whole number or leave the count empty."
+                            )
+                        ids = {spot["home"], spot["at"]}
+                        if not ids <= inv.places.keys() or ids & used:
+                            raise Problem(
+                                "Choose a separate home and current location for each batch."
+                            )
+                        used.update(ids)
+                    inv.items[identifier]["spots"] = spots
+                elif created and (rows := fields.get("rows", 0)):
+                    columns = fields.get("columns", 0)
+                    if not 1 <= rows <= 26 or not 1 <= columns <= 26:
+                        raise Problem("Use 1 to 26 rows and columns.")
+                    for row in range(rows):
+                        for col in range(1, columns + 1):
+                            inv.add_place(f"{chr(65 + row)}{col}", identifier)
+                message = f"{'Created' if created else 'Updated'} {title}."
+            else:
+                raise Problem("Unknown command.")
+            await self.commit(draft, message, owner)
+            return message

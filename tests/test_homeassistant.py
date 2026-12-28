@@ -1,0 +1,122 @@
+"""Tests using the real Home Assistant core classes in an isolated config directory."""
+
+from types import MappingProxyType
+from unittest.mock import AsyncMock
+
+import pytest
+from homeassistant import config_entries, loader
+from homeassistant.components import conversation
+from homeassistant.core import Context, HomeAssistant
+from homeassistant.helpers import llm as ai
+
+from custom_components import storage_assistant as component
+from custom_components.storage_assistant import config_flow, llm
+from custom_components.storage_assistant.const import DOMAIN
+from custom_components.storage_assistant.conversation import StorageAgent
+
+pytestmark = pytest.mark.asyncio
+
+
+async def test_agent(tmp_path, monkeypatch):
+    hass = HomeAssistant(str(tmp_path))
+    loader.async_setup(hass)
+    hass.config_entries = config_entries.ConfigEntries(hass, {})
+    monkeypatch.setattr(
+        config_entries.ConfigEntries, "async_forward_entry_setups", AsyncMock()
+    )
+    monkeypatch.setattr(
+        config_entries.ConfigEntries,
+        "async_unload_platforms",
+        AsyncMock(return_value=True),
+    )
+    monkeypatch.setattr(component.panel_custom, "async_register_panel", AsyncMock())
+    monkeypatch.setattr(component.frontend, "async_remove_panel", lambda *args: None)
+    options = {"fallback": "conversation.openai", "allow_lookup": True}
+    entry = config_entries.ConfigEntry(
+        version=1,
+        minor_version=1,
+        source="user",
+        domain=DOMAIN,
+        title="Storage Assistant",
+        data={},
+        unique_id=None,
+        discovery_keys=MappingProxyType({}),
+        options=options,
+        subentries_data=(),
+    )
+    try:
+        assert config_flow.schema(hass, options)({}) == options
+        assert await component.async_setup_entry(hass, entry)
+        ctx = Context()
+        result = await hass.services.async_call(
+            DOMAIN,
+            "command",
+            {"text": "Store resistors in the shed"},
+            blocking=True,
+            return_response=True,
+            context=ctx,
+        )
+        assert "shed" in result["speech"]
+        agent = StorageAgent(entry)
+        agent.hass = hass
+        agent.entity_id = "conversation.storage_assistant"
+
+        async def speak(sentence, session=None):
+            return await agent.async_process(
+                conversation.ConversationInput(
+                    text=sentence,
+                    context=ctx,
+                    conversation_id=session,
+                    device_id="kitchen",
+                    satellite_id="assist_satellite.kitchen",
+                    language="en",
+                    agent_id=agent.entity_id,
+                )
+            )
+
+        result = await speak("Store resistors in drawer D1")
+        assert result.continue_conversation
+        result = await speak("add", result.conversation_id)
+        assert not result.continue_conversation
+        assert "D1" in result.response.speech["plain"]["speech"]
+        result = await speak("Start tidying drawer D2")
+        assert result.continue_conversation
+        result = await speak("screws and bolts", result.conversation_id)
+        assert result.continue_conversation
+        assert not (
+            await speak("finished", result.conversation_id)
+        ).continue_conversation
+
+        fallback = AsyncMock(return_value=result)
+        monkeypatch.setattr(conversation, "async_get_agent", lambda *a: object())
+        monkeypatch.setattr(conversation, "async_converse", fallback)
+        await speak("What's the weather?")
+        assert fallback.await_args.kwargs["agent_id"] == options["fallback"]
+        assert fallback.await_args.kwargs["satellite_id"] == "assist_satellite.kitchen"
+
+        context = ai.LLMContext(
+            platform="openai_conversation",
+            context=ctx,
+            language="en",
+            assistant="conversation",
+            device_id=None,
+            agent_id=options["fallback"],
+        )
+        tools = llm.async_get_tools(hass, context, ai.LLM_API_ASSIST)
+        result = await tools.tools[0].async_call(
+            hass,
+            ai.ToolInput(
+                tool_name="storage_assistant__find", tool_args={"item": "resistors"}
+            ),
+            context,
+        )
+        assert "shed" in result.data["result"] and "D1" in result.data["result"]
+        context.agent_id = "conversation.other"
+        assert not llm.async_get_tools(hass, context, ai.LLM_API_ASSIST)
+
+        assert await component.async_unload_entry(hass, entry)
+        assert not hass.services.has_service(DOMAIN, "command")
+        assert await component.async_setup_entry(hass, entry)
+        assert len(entry.runtime_data.data["items"]) == 3
+    finally:
+        await hass.async_stop()

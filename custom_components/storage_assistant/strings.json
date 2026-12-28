@@ -1,0 +1,36 @@
+{
+  "title": "Storage Assistant",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Voice settings",
+        "description": "Choose the agent you currently use, such as OpenAI Conversation. After setup, select Storage Assistant as the conversation agent in Assist. Keep your existing voice and speech recognition settings.",
+        "data": {
+          "fallback": "Agent for other requests",
+          "allow_lookup": "Allow inventory searches by the selected AI agent"
+        },
+        "data_description": {
+          "allow_lookup": "Optional. With Device control enabled, the agent can request matching item names and locations. Queries and results may go to its provider."
+        }
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "This household already has a Storage Assistant."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Voice settings",
+        "description": "Choose the agent you currently use, such as OpenAI Conversation. After setup, select Storage Assistant as the conversation agent in Assist. Keep your existing voice and speech recognition settings.",
+        "data": {
+          "fallback": "Agent for other requests",
+          "allow_lookup": "Allow inventory searches by the selected AI agent"
+        },
+        "data_description": {
+          "allow_lookup": "Optional. With Device control enabled, the agent can request matching item names and locations. Queries and results may go to its provider."
+        }
+      }
+    }
+  }
+}
