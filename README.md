@@ -4,7 +4,7 @@
 
 Remember where you put things with Home Assistant Assist. Say **“Store resistors in Parts Rack drawer D1”** and later **“Find resistors.”** A single household inventory holds locations, quantities, photos and recent changes on your Home Assistant server.
 
-**Version 0.10.0** · English · Home Assistant Core 2026.12 or newer · Tested with Core 2026.12.3
+**Version 0.11.0** · English · Home Assistant Core 2026.12 or newer · Tested with Core 2026.12.3
 
 ![Storage Assistant in dark mode showing rooms and storage locations](docs/inventory.png)
 
@@ -56,7 +56,7 @@ Say **“Storage Assistant status”** to check the connection and assigned room
 
 ## Manual installation
 
-Download the installation ZIP named `storage-assistant-0.10.0.zip` from the [release page](https://github.com/markfchapman/storage-assistant/releases/latest) and extract it into your Home Assistant configuration directory. Check that `/config/custom_components/storage_assistant/manifest.json` exists. Restart Home Assistant and follow the setup steps above. Back up your configuration before replacing an existing installation.
+Download the installation ZIP named `storage-assistant-0.11.0.zip` from the [release page](https://github.com/markfchapman/storage-assistant/releases/latest) and extract it into your Home Assistant configuration directory. Check that `/config/custom_components/storage_assistant/manifest.json` exists. Restart Home Assistant and follow the setup steps above. Back up your configuration before replacing an existing installation.
 
 ## Rooms and locations
 
@@ -112,7 +112,19 @@ The same process works for items. If you saved **Dremmel**, confirming **“Find
 
 Only a single clear match is offered. Answer the specific question immediately, in the same conversation on the same device, within two minutes. **No**, a different request or an inventory edit cancels the offer. For AI conversations, the integration checks the transcribed words and the previous question. If the assistant changes the question or no transcript is available, you can still add an alias manually.
 
-Aliases are shared by the household. To review or remove one, open the item or choose **Locations → the unit → Edit**, change **Other names for voice searches** and save. Turning learning off stops new offers and keeps the names you already confirmed.
+Aliases are shared by the household. Turning learning off stops new offers and keeps the names you already confirmed.
+
+### Review and correct aliases
+
+Open **Storage Assistant → Aliases** as an administrator. Choose **Learned** to see confirmed voice corrections, newest first. Filter by **Items** or **Locations**, or search by alias, saved name, room or compartment.
+
+![The Aliases tab with learned corrections, their dates and the items or locations they refer to](docs/aliases.png)
+
+- **Edit** changes one spelling. The original learning date stays with it.
+- **Remove** asks for confirmation and leaves the item or location and its other names intact. A similar spelling may still be suggested in a future search.
+- **Undo last edit** reverses the latest change within four minutes, before another change or restart.
+
+Version 0.10.0 stored learned and manual names together. Where a saved confirmation in the last 200 changes uniquely identifies a current alias, the tab shows **Learned** with **From history**. Use **All aliases** to include manual names and older aliases without a matching history entry. Home Assistant area aliases remain in Home Assistant's area settings.
 
 ### More ways to set up compartments
 

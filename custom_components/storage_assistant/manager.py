@@ -5,7 +5,7 @@ import time
 from copy import deepcopy
 from datetime import UTC, datetime
 
-from .corrections import ALIAS_SECONDS
+from .corrections import ALIAS_SECONDS, recover_learned_aliases
 from .inventory import Inventory, Problem, blank, cell_label, key, new_id
 from .speech import Dialogue, Reply, Session
 
@@ -46,6 +46,8 @@ class Manager:
     def __init__(self, store, data, options=None):
         self.store = store
         self.data = data if data is not None else blank()
+        if data is not None:
+            recover_learned_aliases(Inventory(self.data))
         self.options = options or {}
         self.lock = asyncio.Lock()
         self.sessions = {}
@@ -155,7 +157,14 @@ class Manager:
             if kind not in ("places", "items"):
                 raise Problem("Unknown record type.")
             identifier = fields.get("identifier")
-            if command == "delete" and kind == "places":
+            if command in ("edit_alias", "remove_alias"):
+                message = inv.edit_alias(
+                    kind,
+                    identifier,
+                    fields["alias"],
+                    fields["name"] if command == "edit_alias" else None,
+                )
+            elif command == "delete" and kind == "places":
                 message = inv.delete_location(
                     identifier, confirm_contents=fields.get("confirm_contents") is True
                 )

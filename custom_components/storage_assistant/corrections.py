@@ -2,6 +2,7 @@
 
 import re
 from dataclasses import dataclass
+from datetime import UTC, datetime
 
 from .inventory import (
     Ambiguous,
@@ -64,7 +65,50 @@ class Correction:
             [*record["aliases"], self.alias],
             record.get("parent"),
         )
+        record.setdefault("learned_aliases", {})[self.alias] = {
+            "at": datetime.now(UTC).isoformat(timespec="seconds")
+        }
         return f'I saved "{self.alias}" as another name for {self.title(inv)}.'
+
+
+def recover_learned_aliases(inv):
+    """Recognise unambiguous 0.10.0 confirmations still present in history."""
+    if not any(
+        r["aliases"] and "learned_aliases" not in r and not r.get("catch_all")
+        for group in (inv.items, inv.places)
+        for r in group.values()
+    ):
+        return
+    events = [
+        e for e in inv.data.get("history", []) if e["text"].startswith('I saved "')
+    ]
+    if not events:
+        return
+    matches = {}
+    for kind in ("items", "places"):
+        for identifier, record in inv.data[kind].items():
+            if record.get("catch_all"):
+                continue
+            for alias in record["aliases"]:
+                title = Correction(kind, identifier, alias).title(inv)
+                message = f'I saved "{alias}" as another name for {title}.'
+                matches.setdefault(message, []).append((kind, identifier, alias))
+    recovered = {}
+    for event in events:
+        text = event["text"]
+        candidates = [
+            message
+            for message in matches
+            if text == message or text.startswith(message + " ")
+        ]
+        if len(candidates) != 1 or len(matches[candidates[0]]) != 1:
+            continue
+        kind, identifier, alias = matches[candidates[0]][0]
+        recovered.setdefault((kind, identifier), {}).setdefault(
+            alias, {"at": event["at"], "from_history": True}
+        )
+    for (kind, identifier), aliases in recovered.items():
+        inv.data[kind][identifier].setdefault("learned_aliases", aliases)
 
 
 def _heard(phrase, transcript):

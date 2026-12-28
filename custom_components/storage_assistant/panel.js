@@ -214,6 +214,29 @@ summary{cursor:pointer}
 @media(max-width:420px){.slot span,.slot .slot-label{font-size:11px}}
 #tools #scope{min-width:84px;flex:1;max-width:50%}.group{padding:10px 14px}
 }
+.alias-row{grid-template-columns:minmax(0,1fr) minmax(0,1.55fr) minmax(125px,.8fr) 190px;gap:16px}
+.alias-entry{display:grid;padding:15px 22px;align-items:center;overflow-wrap:anywhere}
+.alias-entry+.alias-entry{border-top:1px solid var(--line)}
+.alias-name{font-size:16px;font-weight:650}
+.alias-entry .title{min-width:0}
+.alias-entry .thumb{width:38px;height:38px}
+.alias-actions,.learned{display:flex;align-items:center}
+.alias-actions{justify-content:flex-end;gap:3px}
+.alias-actions button{padding:10px 9px;font-size:14px;gap:6px;--mdc-icon-size:18px}
+.learned{color:var(--accent-ink);font-size:13px;font-weight:650;gap:5px;--mdc-icon-size:16px}
+.alias-origin .sub{font-size:12px;margin-top:2px}
+.alias-confirm,.alias-target{overflow-wrap:anywhere}
+.alias-target{margin:18px 0;padding:13px;background:var(--subtle);border-radius:12px}
+@media(max-width:780px){
+  .alias-entry{padding:15px 16px;grid-template-columns:1fr auto;gap:10px 14px}
+  .alias-entry>.title{grid-column:1/-1;grid-row:2;font-size:14px}
+  .alias-origin{grid-column:2;grid-row:1;text-align:right}
+  .alias-origin .learned{justify-content:flex-end}
+  .alias-actions{grid-column:1/-1;justify-content:flex-end;margin:-4px -6px -9px 0;gap:10px}
+  #tools:has(#alias-source){display:grid;grid-template-columns:1fr 1fr}
+  #tools:has(#alias-source) select{width:100%;font-size:14px;padding:10px 6px}
+}
+@media(max-width:395px){nav{justify-content:space-between;gap:5px}nav button{padding-inline:0}}
 .type-heading{padding-block:6px}
 .type-heading button{font-size:14px;color:var(--accent-ink);padding:8px 5px}
 /* Quick setup shares the saved shelf's addressing and the active HA theme. */
@@ -371,7 +394,7 @@ class StoragePanel extends HTMLElement {
           <button class="icon" title="Run storage command">${glyph("arrow-right")}</button></form>
           <div id="reply" role="status"></div></div>${art}
         </section>
-        <nav>${[["items","Items"],["places","Locations"],["history","History"]].map(([tab,label])=>`<button data-tab="${tab}">${label}</button>`).join("")}</nav>
+        <nav>${[["items","Items"],["places","Locations"],["aliases","Aliases"],["history","History"]].map(([tab,label])=>`<button data-tab="${tab}">${label}</button>`).join("")}</nav>
         <div class="bar">
           <div class="search">${glyph("magnify")}<input id="q" type="search" placeholder="Search items or locations" aria-label="Search inventory"></div>
           <div class="row" id="tools"></div>
@@ -405,6 +428,7 @@ class StoragePanel extends HTMLElement {
       const button=e.target.closest("button");
       if(!button)return;
       const {id,create,open,view,item}=button.dataset;
+      if(button.dataset.aliasAction)return this.aliasEditor(button.closest(".alias-entry").dataset,button.dataset.aliasAction==="remove");
       if(button.hasAttribute("data-labels"))this.printLabels();
       else if(button.hasAttribute("data-types"))this.quickSetup(this.scope);
       else if(open!==undefined)this.changeTab(this.data.places[open]?.catch_all?"items":"places",open);
@@ -431,6 +455,7 @@ class StoragePanel extends HTMLElement {
       this.paths=[];
       this.tab="items";
       this.scope=this.scanId||"";
+      this.aliasSource=this.aliasKind="";
       this.query="";
       this.source="";
       if(admin)this.initAdmin();else this.initReader();
@@ -490,6 +515,7 @@ class StoragePanel extends HTMLElement {
     finally{input.disabled=false;input.focus()}
   }
   changeTab(tab,scope=""){
+    if(tab!==this.tab)this.aliasSource=this.aliasKind="";
     if(tab!==this.tab||(scope&&this.source==="ha"))this.source="";
     if(this.scanId){
       this.scanId="";
@@ -545,7 +571,8 @@ class StoragePanel extends HTMLElement {
       b.classList.toggle("active",b.dataset.tab===this.tab);
       b.setAttribute("aria-pressed",b.dataset.tab===this.tab);
     });
-    this.$("#q").placeholder={items:"Search items or locations",places:"Search locations and items",history:"Search changes"}[this.tab];
+    this.$("#q").placeholder={items:"Search items or locations",places:"Search locations and items",aliases:"Search aliases, items or locations",history:"Search changes"}[this.tab];
+    if(this.tab==="aliases")return this.aliasFilters();
     const isItem=this.tab==="items";
     const roomChoices=this.paths.filter(([id])=>places[id].area_id).map(([id,title])=>
       `<option value="${esc(id)}">${esc(title)}</option>`).join("");
@@ -694,9 +721,124 @@ class StoragePanel extends HTMLElement {
       (this.source&&!search?"":" · "+number(total,"item")+(search?"":" in total"));
   }
 
+  aliasFilters(){
+    const tools=this.$("#tools");
+    tools.innerHTML=`<select id="alias-source" aria-label="Alias source">
+      <option value="">All aliases</option><option value="learned">Learned</option><option value="other">Other aliases</option>
+      </select><select id="alias-kind" aria-label="Alias type">
+      <option value="">All types</option><option value="items">Items</option><option value="places">Locations</option>
+      </select>`;
+    const source=this.$("#alias-source"),kind=this.$("#alias-kind");
+    source.value=this.aliasSource||"";
+    kind.value=this.aliasKind||"";
+    source.onchange=kind.onchange=()=>{
+      this.aliasSource=source.value;this.aliasKind=kind.value;
+      this.drawAliases();
+    };
+    this.drawAliases();
+  }
+
+  drawAliases(){
+    const terms=this.query.split(/\s+/).map(matchesQuery);
+    const rows=[];
+    let total=0;
+    for(const kind of ["items","places"]){
+      const isItem=kind==="items";
+      for(const [id,record] of Object.entries(this.data[kind])){
+        // Only the local aliases are editable. HA room aliases belong to the area registry.
+        if(record.catch_all||!record.aliases?.length)continue;
+        total+=record.aliases.length;
+        if(this.aliasKind&&this.aliasKind!==kind)continue;
+        const title=isItem?record.name:placeTitle(record);
+        const path=isItem?record.spots.map(s=>this.path(s.at)).join(" · "):this.path(record.parent);
+        for(const alias of record.aliases){
+          const info=Object.hasOwn(record.learned_aliases||{},alias)?record.learned_aliases[alias]:null;
+          if(this.aliasSource&&this.aliasSource!==(info?"learned":"other"))continue;
+          const text=[alias,title,path].join(" ");
+          if(terms.every(match=>match(text)))rows.push({kind,id,alias,info,title,path,record});
+        }
+      }
+    }
+    rows.sort((a,b)=>(b.info?.at||"").localeCompare(a.info?.at||"")||
+      a.alias.localeCompare(b.alias,undefined,{sensitivity:"base",numeric:true})||a.title.localeCompare(b.title));
+    const list=this.$("#list");
+    this.$("#size").textContent=`${rows.length}${rows.length===total?"":" of "+total} ${total===1?"alias":"aliases"}`;
+    if(!rows.length){
+      list.innerHTML=`<div class="empty">${this.thumbnail({},"tag-outline")}
+        ${total?`<h2>No matching aliases</h2><p>Try another name or change the filters.</p>`:
+        `<h2>No aliases yet</h2><p>Enable Learn confirmed aliases in Storage Assistant settings or add other names to an item or location.</p>`}</div>`;
+      return;
+    }
+    const date=new Intl.DateTimeFormat(undefined,{day:"numeric",month:"short",year:"numeric"});
+    list.innerHTML=`<div class="head alias-row"><span>Alias</span><span>Item or location</span><span>Source</span><span></span></div>`+
+      rows.map(({kind,id,alias,info,title,path,record})=>{
+        const item=kind==="items",type=item?"Item":"Location";
+        const when=Date.parse(info?.at);
+        const detail=Number.isFinite(when)?date.format(when):"";
+        return `<div class="alias-row alias-entry" data-kind="${kind}" data-owner="${esc(id)}" data-alias="${esc(alias)}">
+          <strong class="alias-name">${esc(alias)}</strong>
+          <div class="title">${this.thumbnail(record,item?"package-variant-closed":"archive-outline",item)}
+            <span>${esc(title)}<span class="sub">${type}${path?" · "+esc(path):""}</span></span></div>
+          <div class="alias-origin">${info?`<span class="learned">${glyph("microphone-outline")}Learned</span>
+            <span class="sub">${info.from_history?"From history · ":""}${esc(detail)}</span>`:`<span class="muted">Other</span>`}</div>
+          <div class="alias-actions">
+            <button data-alias-action="edit" aria-label="Edit alias ${esc(alias)} for ${esc(title)}">${glyph("pencil-outline")}Edit</button>
+            <button data-alias-action="remove" class="danger" aria-label="Remove alias ${esc(alias)} from ${esc(title)}">${glyph("trash-can-outline")}Remove</button>
+          </div></div>`;
+      }).join("");
+  }
+
+  aliasEditor({kind,owner,alias},remove){
+    const dialog=this.$("dialog"),form=this.$("#form");
+    const revision=this.data.revision;
+    const item=kind==="items",record=this.data[kind][owner];
+    const target=item?record.name:this.path(owner);
+    const action=remove?"Remove":"Edit";
+    form.innerHTML=`<div class="top"><h2>${action} alias</h2>
+      <button type="button" class="icon" id="close" title="Close">${glyph("close")}</button></div>
+      <div class="title alias-target">${this.thumbnail(record,item?"package-variant-closed":"archive-outline",item)}
+        <span><span class="sub">${item?"Item":"Location"}</span>${esc(target)}</span></div>
+      ${remove?`<p class="alias-confirm">Remove <strong>“${esc(alias)}”</strong> as an alias? The ${item?"item":"location"} and its other names will stay the same.</p>`:
+        `<label>Alias<input name="alias" class="field" value="${esc(alias)}" autofocus required maxlength="120" autocomplete="off"></label>
+          <p class="muted">Only this voice search name will change.</p>`}
+      <div id="error" role="alert"></div><div class="row">
+        <button type="button" id="cancel" class="push" ${remove?"autofocus":""}>Cancel</button>
+        <button type="submit" class="${remove?"danger secondary":"primary"}">${remove?"Remove alias":"Save alias"}</button>
+      </div>`;
+    const close=()=>dialog.close();
+    this.$("#close").onclick=this.$("#cancel").onclick=close;
+    const submit=form.querySelector('[type="submit"]');
+    const input=form.elements.namedItem("alias");
+    if(input){
+      input.oninput=()=>{submit.disabled=!input.value.trim()||input.value.trim()===alias};
+      input.oninput();
+    }
+    form.onsubmit=async event=>{
+      event.preventDefault();
+      if(submit.disabled)return;
+      const fields={kind,identifier:owner,alias};
+      if(!remove)fields.name=input.value.trim();
+      submit.disabled=true;
+      if(input)input.disabled=true;
+      try{
+        const result=await this.request(remove?"remove_alias":"edit_alias",{fields,revision});
+        if(form.contains(submit))close();
+        this.notify(result.speech);
+      }catch(e){
+        if(form.contains(submit))this.$("#error").textContent=e.message||"Could not update the alias.";
+      }finally{
+        submit.disabled=false;
+        if(input)input.disabled=false;
+      }
+    };
+    dialog.showModal();
+    if(input)input.select();
+  }
+
   drawList(){
     if(!this.data)return;
     if(this.tab==="places")return this.drawPlaces();
+    if(this.tab==="aliases")return this.drawAliases();
     const {items,history}=this.data;
     const search=matchesQuery(this.query);
     const heading=labels=>`<div class="head">${labels.map(l=>`<span>${l}</span>`).join("")}</div>`;

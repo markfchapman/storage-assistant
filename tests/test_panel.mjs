@@ -80,6 +80,42 @@ test("search finds spoken variants of items and labelled grid paths",()=>{
   assert.match(list.innerHTML,/Kallax/);
 });
 
+test("alias filters show editable local names, including older unclassified aliases",()=>{
+  const {panel,list}=fixture();
+  panel.tab="aliases";
+  const {items,places}=panel.data;
+  places.room.area_aliases=["Study"];
+  places.loose.catch_all=1;
+  places.loose.aliases=["System"];
+  panel.drawList();
+  assert.match(list.innerHTML,/No aliases yet/);
+  places.unit.aliases=["Parts shelf","<other>"];
+  places.unit.learned_aliases={"Parts shelf":{at:"2026-01-20T01:00:00Z",from_history:true}};
+  items.keys.aliases=["Spares"];
+  items.keys.learned_aliases={Spares:{at:"2026-02-20T01:00:00Z"}};
+  panel.drawList();
+  assert.doesNotMatch(list.innerHTML,/Study|System|<other>/);
+  assert.match(list.innerHTML,/&lt;other&gt;/);
+  assert.match(list.innerHTML,/From history/);
+  assert.ok(list.innerHTML.indexOf("Spares")<list.innerHTML.indexOf("Parts shelf"));
+  panel.aliasSource="learned";
+  panel.aliasKind="items";
+  panel.query="drawer d2";
+  panel.drawList();
+  assert.match(list.innerHTML,/Spares/);
+  assert.match(list.innerHTML,/data-alias-action="edit"/);
+  assert.match(list.innerHTML,/data-alias-action="remove"/);
+  assert.doesNotMatch(list.innerHTML,/Parts shelf|&lt;other&gt;/);
+  panel.aliasKind="places";
+  panel.drawList();
+  assert.match(list.innerHTML,/No matching aliases/);
+  panel.query="office";
+  panel.aliasSource="other";
+  panel.drawList();
+  assert.match(list.innerHTML,/&lt;other&gt;/);
+  assert.doesNotMatch(list.innerHTML,/Spares|Parts shelf/);
+});
+
 test("deletion review counts each item once and includes nested and borrowed items",()=>{
   const {panel}=fixture();
   panel.data.items.keys.spots[0].at="unit";

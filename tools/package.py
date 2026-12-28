@@ -12,6 +12,7 @@ SOURCE = (
     ".gitignore",
     "LICENSE",
     "README.md",
+    "docs/aliases.png",
     "docs/compartments.png",
     "docs/catch-all.png",
     "docs/inventory.png",

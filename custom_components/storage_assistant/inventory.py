@@ -748,6 +748,13 @@ class Inventory:
             ):
                 raise Problem("That name or alias is already in use.")
         record = records[identifier]
+        if fields["aliases"] or "learned_aliases" in record:
+            learned = {
+                key(n): info for n, info in record.get("learned_aliases", {}).items()
+            }
+            fields["learned_aliases"] = {
+                n: learned[key(n)] for n in fields["aliases"] if key(n) in learned
+            }
         record.update(fields)
         if photo is not None:
             if photo:
@@ -758,6 +765,36 @@ class Inventory:
                 record["photo"] = photo
             else:
                 record.pop("photo", None)
+
+    def edit_alias(self, kind, identifier, alias, replacement):
+        """Change exactly one locally managed alias without resubmitting the record."""
+        record = self.data[kind].get(identifier)
+        if not record or alias not in record["aliases"]:
+            raise Problem("That alias no longer exists. Refresh the inventory.")
+        if kind == "places":
+            self._check_storage(identifier)
+        title = record["name"] if kind == "items" else self.path(identifier)
+        if replacement is None:
+            record["aliases"].remove(alias)
+            record.setdefault("learned_aliases", {}).pop(alias, None)
+            return f'Removed "{alias}" from {title}.'
+        if "," in replacement:
+            raise Problem("Enter one alias without commas.")
+        new = name(replacement) if kind == "items" else location(replacement)
+        if new == alias:
+            raise Problem("Enter a different alias.")
+        normal = item_key if kind == "items" else key
+        others = [n for n in record["aliases"] if n != alias]
+        if normal(new) in {
+            normal(n) for n in self.labels({**record, "aliases": others})
+        }:
+            raise Problem("That name or alias is already in use.")
+        learned = record.get("learned_aliases", {}).get(alias)
+        aliases = [new if n == alias else n for n in record["aliases"]]
+        self.edit(kind, identifier, record["name"], aliases, record.get("parent"))
+        if learned:
+            record["learned_aliases"][new] = learned
+        return f'Changed "{alias}" to "{new}" for {title}.'
 
     def _rescue_spots(self, spots, removed, slots):
         """Keep separate batches editable even when several lose their location."""

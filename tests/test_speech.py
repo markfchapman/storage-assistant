@@ -707,6 +707,95 @@ async def test_one_correction_for_close_suggestion_no_learning_from_ambiguous_na
     assert all(not item["aliases"] for item in inv.items.values())
 
 
+async def learn_test_aliases(manager, say):
+    await manager.sync_areas({"o": ("Office", ["Study"])})
+    await say("Create a 2 by 2 grid called Kallax in Office")
+    await say("Store 3 Dremmel in Kallax A1")
+    await say("Also call Kallax parts shelf")
+    manager.options["allow_learn"] = True
+    for query in ("Find Dremel", "What's in Calax A1?"):
+        assert (await say(query)).follow_up
+        await say("yes")
+    inv = Inventory(manager.data)
+    return inv.item_id("Dremmel"), inv.resolve("Kallax")
+
+
+async def test_alias_editor_preserves_learning_and_undo(manager, say):
+    iid, pid = await learn_test_aliases(manager, say)
+    saved = deepcopy(manager.data)
+    assert set(saved["items"][iid]["learned_aliases"]) == {"Dremel"}
+    fields = {"kind": "places", "identifier": pid, "alias": "Calax", "name": "Kallacks"}
+    await manager.edit("edit_alias", fields, "panel", manager.data["revision"])
+    inv = Inventory(manager.data)
+    place = inv.places[pid]
+    assert place["aliases"] == ["parts shelf", "Kallacks"]
+    assert place["learned_aliases"] == {
+        "Kallacks": saved["places"][pid]["learned_aliases"]["Calax"]
+    }
+    assert inv.resolve("Kallacks A1") == inv.resolve("Kallax A1")
+    assert inv.items == saved["items"]
+    before = deepcopy(manager.data)
+    remove = {"kind": "items", "identifier": iid, "alias": "Dremel"}
+    with pytest.raises(Problem, match="Refresh"):
+        await manager.edit("remove_alias", remove, "panel", saved["revision"])
+    await manager.edit("remove_alias", remove, "panel", before["revision"])
+    restarted = Manager(manager.store, deepcopy(manager.store.data), manager.options)
+    assert restarted.data["items"][iid] == {
+        **saved["items"][iid],
+        "aliases": [],
+        "learned_aliases": {},
+    }
+    assert restarted.data["places"] == before["places"]
+    assert "Undone" in (await say("undo", "panel")).text
+    assert manager.data["items"] == saved["items"]
+    assert manager.data["places"] == before["places"]
+
+
+async def test_alias_editor_validates_names_and_protects_managed_aliases(manager, say):
+    iid, pid = await learn_test_aliases(manager, say)
+    await say("Store keys in Office")
+    await say("Also call keys spares")
+    await delete_location(manager, pid)
+    inv = Inventory(manager.data)
+    before = deepcopy(manager.data)
+    item = {"kind": "items", "identifier": iid, "alias": "Dremel"}
+    for new in ("", "   ", "Keys", "SPARES", "Dremmel", "new, name", "Dremel"):
+        with pytest.raises(Problem):
+            await manager.edit(
+                "edit_alias", {**item, "name": new}, "panel", before["revision"]
+            )
+    for location, alias in (("Office", "Study"), ("Catch-all", "Catch all")):
+        fields = {"kind": "places", "identifier": inv.resolve(location), "alias": alias}
+        with pytest.raises(Problem):
+            await manager.edit("remove_alias", fields, "panel", before["revision"])
+    assert manager.data == before
+
+
+async def test_legacy_aliases_from_history_require_surviving_names(manager, say):
+    iid, pid = await learn_test_aliases(manager, say)
+    old = deepcopy(manager.data)
+    for record in [*old["items"].values(), *old["places"].values()]:
+        record.pop("learned_aliases", None)
+    old["history"].insert(
+        0,
+        {
+            "text": 'I saved "deleted" as another name for Dremmel.',
+            "at": "2026-01-01T00:00:00Z",
+        },
+    )
+    restored = Manager(manager.store, old)
+    inv = Inventory(restored.data)
+    assert inv.places[pid]["learned_aliases"]["Calax"]["from_history"]
+    assert "parts shelf" not in inv.places[pid]["learned_aliases"]
+    assert list(inv.items[iid]["learned_aliases"]) == ["Dremel"]
+    # Removing and re-adding a spelling manually must not restore an old date.
+    inv.edit("items", iid, "Dremmel", [])
+    inv.edit("items", iid, "Dremmel", ["Dremel"])
+    assert not Manager(manager.store, deepcopy(restored.data)).data["items"][iid][
+        "learned_aliases"
+    ]
+
+
 async def test_add_grid_to_existing_cabinet(manager, say):
     await manager.sync_areas({"o": ("Office", [])})
     await say("Store keys in Kallax drawer A1 in Office")

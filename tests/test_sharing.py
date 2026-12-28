@@ -74,7 +74,15 @@ async def test_household_read_only_labels():
             ],
         },
     )
-    for action in ("list", "command", "save", "delete", "set_types"):
+    for action in (
+        "list",
+        "command",
+        "save",
+        "delete",
+        "set_types",
+        "edit_alias",
+        "remove_alias",
+    ):
         with pytest.raises(Unauthorized):
             websocket(
                 hass, connection, {"type": DOMAIN + "/panel", "action": action, "id": 2}

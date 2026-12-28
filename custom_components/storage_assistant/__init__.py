@@ -140,6 +140,7 @@ _FIELDS = {
     vol.Optional("parent"): str,
     vol.Optional("photo"): str,
     vol.Optional("aliases"): [str],
+    vol.Optional("alias"): str,
     vol.Optional("rows"): int,
     vol.Optional("columns"): int,
     vol.Optional("letters_across"): bool,
@@ -159,7 +160,15 @@ _FIELDS = {
     {
         vol.Required("type"): DOMAIN + "/panel",
         vol.Required("action"): vol.In(
-            ["list", "command", "delete", "save", "set_types"]
+            [
+                "list",
+                "command",
+                "delete",
+                "save",
+                "set_types",
+                "edit_alias",
+                "remove_alias",
+            ]
         ),
         vol.Optional("text"): str,
         vol.Optional("fields"): _FIELDS,
