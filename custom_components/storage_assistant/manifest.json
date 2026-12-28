@@ -1,6 +1,7 @@
 {
   "domain": "storage_assistant",
   "name": "Storage Assistant",
+  "categories": ["ai_voice.voice_assistants", "productivity_information"],
   "codeowners": ["@markfchapman"],
   "config_flow": true,
   "dependencies": ["conversation", "panel_custom"],

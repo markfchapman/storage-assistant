@@ -19,8 +19,11 @@ jobs:
       - run: python -m pytest -q
       - run: python tools/package.py
   hacs:
+    name: HACS custom repository
     runs-on: ubuntu-latest
     steps:
       - uses: hacs/action@main
         with:
           category: integration
+          # Default catalogue submissions require an OSI licence. This is a custom repository.
+          ignore: license
