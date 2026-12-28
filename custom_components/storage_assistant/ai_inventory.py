@@ -58,6 +58,7 @@ def offer_alias(manager, inv, owner, turn, area_id, action, args):
         args.get("item", ""),
         args.get("location", ""),
         args.get("quantity"),
+        args.get("tags"),
     )
     manager.pending_aliases[owner] = AliasOffer(
         correction, question, action, args, area_id, turn.current, now + ALIAS_SECONDS
@@ -214,6 +215,7 @@ def apply_change(manager, inv, action, args, owner, turn):
             destination=args["location"],
             qty=args.get("quantity"),
             consumable=args.get("consumable", False),
+            tags=args.get("tags"),
         )
     elif action == "adjust_stock":
         item = inv.item(args["item"])
@@ -229,6 +231,8 @@ def apply_change(manager, inv, action, args, owner, turn):
         )
     elif action == "move":
         mode = args["mode"]
+        if "tags" in args and mode != "move":
+            raise Problem("Only a permanent move can include new tags.")
         needs_destination = mode in ("move", "take")
         if needs_destination != ("location" in args):
             raise Problem(
@@ -239,6 +243,7 @@ def apply_change(manager, inv, action, args, owner, turn):
             name(args["item"]),
             destination=args.get("location", ""),
             source=args.get("from_location", ""),
+            tags=args.get("tags"),
         )
     else:
         raise Problem("Unsupported inventory operation.")
@@ -265,7 +270,9 @@ def apply_change(manager, inv, action, args, owner, turn):
                 raise
         else:
             request.destination = ""
-    reply = Dialogue(inv, session).run(request)
+    reply = Dialogue(
+        inv, session, allow_tags=manager.options.get("allow_tags") is True
+    ).run(request)
     if session.question == "move_add":
         options = (
             "Move it or add another location?"

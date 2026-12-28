@@ -749,3 +749,142 @@ async def test_tag_tool_rejects_unsafe_or_invalid_changes_atomically(setup):
     result = await call("update_tags", item="Torch", operation="remove", tags=full)
     assert result.data["changed"]
     assert Inventory(manager.data).item("Torch")["tags"] == []
+
+
+async def test_store_and_tag_is_one_permission_checked_change(setup):
+    hass, manager, ctx, call = setup
+    await manager.command(
+        "Create a grid called Kallax five wide and seven deep", "demo"
+    )
+    before = deepcopy(manager.data)
+    manager.options = {"fallback": AGENT, "allow_add": True}
+    args = {
+        "item": "the torch",
+        "location": "Kallax A1",
+        "tags": ["camping", "prepping"],
+    }
+    denied = await call("store", **args)
+    assert denied.error and "Change item tags" in denied.data["error"]
+    manager.options = {"fallback": AGENT, "allow_tags": True}
+    assert (await call("store", **args)).error
+    manager.options["allow_add"] = True
+    enabled = llm.async_get_tools(hass, ctx, ai.LLM_API_ASSIST)
+    assert "store once with tags" in enabled.prompt
+    for invalid in (
+        [],
+        ["camping", ""],
+        ["x" * 61],
+        [True],
+        "camping",
+        ["camping,travel"],
+    ):
+        assert (await call("store", **{**args, "tags": invalid})).error
+    assert (await call("store", **{**args, "location": "Missing cupboard"})).error
+    assert manager.data == before
+    result = await call("store", **args)
+    assert result.data["changed"] and not result.data["ask_user"]
+    assert (
+        "Kallax, A1" in result.data["result"]
+        and "camping and prepping" in result.data["result"]
+    )
+    assert manager.data["revision"] == before["revision"] + 1
+    assert manager.data["places"] == before["places"]
+    assert manager.data["history"][0]["text"] == result.data["result"]
+    item = Inventory(manager.data).item("torch")
+    assert item["tags"] == args["tags"] and len(item["spots"]) == 1
+    assert not (await call("store", **args)).data["changed"]
+    assert (await call("store", **{**args, "tags": ["Camping", "Winter"]})).data[
+        "changed"
+    ]
+    assert Inventory(manager.data).item("torch") == {
+        **item,
+        "tags": ["camping", "prepping", "Winter"],
+    }
+
+
+async def test_store_tag_followups_for_supplies_and_moves(setup):
+    _, manager, _, call = setup
+    await manager.sync_areas(
+        {"h": ("Hall", []), "o": ("Office", []), "g": ("Garage", [])}
+    )
+    args = {
+        "item": "Batteries",
+        "location": "Hall",
+        "consumable": True,
+        "tags": ["First Aid"],
+    }
+    before = deepcopy(manager.data)
+    prompt = await call("store", **args)
+    assert prompt.data["ask_user"] and before == manager.data
+    assert (await call("store", **args, quantity=6)).data["changed"]
+    second = {"item": "Batteries", "location": "Office", "tags": ["Camping"]}
+    before = deepcopy(manager.data)
+    assert (await call("store", **second)).data["ask_user"]
+    assert manager.data == before
+    assert (await call("move", mode="take", **second)).error
+    manager.options["allow_tags"] = False
+    assert (await call("move", mode="move", **second)).error
+    manager.options["allow_tags"] = True
+    assert manager.data == before
+    assert (await call("move", mode="move", **second)).data["changed"]
+    assert (
+        await call(
+            "store",
+            item="Batteries",
+            additional=True,
+            quantity=2,
+            location="Garage",
+            tags=["Travel"],
+        )
+    ).data["changed"]
+    item = Inventory(manager.data).item("Batteries")
+    assert item["tags"] == ["First Aid", "Camping", "Travel"]
+    assert [s["qty"] for s in item["spots"]] == [6, 2]
+
+
+async def test_store_tag_correction_retains_request_and_rechecks_permission(
+    setup, correction_chat
+):
+    _, manager, _, _ = setup
+    turn = correction_chat
+    before = deepcopy(manager.data)
+    args = {"item": "Torch", "location": "Calax A1", "tags": ["camping", "prepping"]}
+    text = "Store the torch in Calax A1 and tag it as camping and prepping"
+    offer = await turn(text, "store", **args)
+    assert (
+        offer.data["confirm_alias"] and "camping and prepping" in offer.data["result"]
+    )
+    manager.options["allow_tags"] = False
+    assert (await turn("yes")).error
+    assert manager.data == before
+    manager.options["allow_tags"] = True
+    assert (await turn(text, "store", **args)).data["confirm_alias"]
+    result = await turn("yes")
+    assert result.data["alias_saved"] and result.data["changed"]
+    inv = Inventory(manager.data)
+    assert inv.item("Torch")["tags"] == args["tags"]
+    assert inv.item("Torch")["spots"][0]["at"] == inv.resolve("Kallax A1")
+    assert manager.data["revision"] == before["revision"] + 1
+
+
+async def test_combined_request_cannot_be_split_or_mistaken_for_a_location(
+    setup, correction_chat
+):
+    _, manager, _, _ = setup
+    manager.options.update(allow_learn=False, allow_locations=True)
+    before = deepcopy(manager.data)
+    text = "Store Dremmel in Kallax A1 and tag it as camping and prepping"
+    assert (
+        await correction_chat(text, "store", item="Dremmel", location="Kallax A1")
+    ).error
+    assert (
+        await correction_chat(
+            text, "update_tags", item="Dremmel", operation="add", tags=["camping"]
+        )
+    ).error
+    assert (
+        await correction_chat(
+            text, "store", item="Dremmel", location="Kallax A1 and tag it as camping"
+        )
+    ).error
+    assert manager.data == before

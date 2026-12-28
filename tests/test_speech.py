@@ -1424,3 +1424,101 @@ async def test_spoken_tag_commands_only_change_named_tags_with_permission(manage
     assert "don't have a record" in (await say("Tag the missing torch as camping")).text
     assert manager.data == saved
     assert manager.data["places"] == before["places"]
+
+
+async def test_store_with_tags_in_one_utterance_and_undo(manager, say):
+    manager.options = {"allow_tags": True}
+    await manager.sync_areas({"office": ("Office", [])})
+    await say("Create a grid called Kallax five wide and seven deep in Office")
+    before = deepcopy(manager.data)
+    phrase = "Store the torch in Kallax A1 and tag it as camping and prepping"
+    result = await manager.command(phrase, "kitchen", area="Office", area_id="office")
+    assert not result.follow_up
+    assert "Office, Kallax, A1" in result.text and "camping and prepping" in result.text
+    inv = Inventory(manager.data)
+    item = inv.item("torch")
+    assert item["tags"] == ["camping", "prepping"]
+    assert item["spots"][0]["at"] == inv.resolve("Kallax A1")
+    assert manager.data["places"] == before["places"]
+    assert manager.data["revision"] == before["revision"] + 1
+    assert manager.data["history"][0]["text"] == result.text
+    for tag in item["tags"]:
+        assert "torch" in (await say("List items tagged " + tag)).text
+    saved = deepcopy(manager.data)
+    await say(phrase)
+    assert manager.data == saved
+    await say("Undo that")
+    assert manager.data["items"] == before["items"]
+    assert manager.data["places"] == before["places"]
+
+
+async def test_tagged_placement_waits_for_followups_and_preserves_existing_tags(
+    manager, say
+):
+    manager.options = {"allow_tags": True}
+    await say("Store 3 torches in Desk and tag them with emergency")
+    before = deepcopy(manager.data)
+    ask = "Store the torch in Hall and tag it as camping and first aid"
+    assert (await say(ask)).follow_up
+    assert manager.data == before
+    await say("cancel")
+    assert manager.data == before
+    assert (await say(ask)).follow_up
+    await say("Move it")
+    inv = Inventory(manager.data)
+    item = inv.item("torch")
+    assert item["tags"] == ["emergency", "camping", "first aid"]
+    assert item["spots"] == [
+        {"at": inv.resolve("Hall"), "home": inv.resolve("Hall"), "qty": 3}
+    ]
+    await say("Store a torch in Hall, and tag it as Camping, Hiking and emergency")
+    item = Inventory(manager.data).item("torch")
+    assert item["tags"] == ["emergency", "camping", "first aid", "Hiking"]
+    assert len(item["spots"]) == 1 and item["spots"][0]["qty"] == 3
+    assert (await say("Store torch in Desk and tag it as travel")).follow_up
+    await say("keep both")
+    item = Inventory(manager.data).item("torch")
+    assert len(item["spots"]) == 2 and "travel" in item["tags"]
+
+
+async def test_tagged_store_quantity_and_address_prompts(manager, say):
+    manager.options = {"allow_tags": True}
+    await manager.sync_areas({"office": ("Office", [])})
+    result = await say(
+        "Store batteries in Office as a consumable and tag them as spares"
+    )
+    assert result.follow_up and not manager.data["items"]
+    await say("eight")
+    supply = Inventory(manager.data).item("batteries")
+    assert supply["consumable"] and supply["tags"] == ["spares"]
+    assert supply["spots"][0]["qty"] == 8
+    assert (await say("Store tent and tag it with camping")).follow_up
+    await say("in Loft")
+    assert Inventory(manager.data).item("tent")["tags"] == ["camping"]
+    assert (await say("Add an item")).follow_up
+    await say("compass in Loft and tag it as camping and hiking")
+    assert Inventory(manager.data).item("compass")["tags"] == ["camping", "hiking"]
+    await manager.command(
+        "Store tools here and tag them as DIY",
+        "office",
+        area="Office",
+        area_id="office",
+    )
+    inv = Inventory(manager.data)
+    assert inv.item("tools")["spots"][0]["at"] == inv.resolve("Office")
+    assert inv.item("tools")["tags"] == ["DIY"]
+
+
+async def test_rejected_tagged_store_leaves_no_item_or_location(manager, say):
+    before = deepcopy(manager.data)
+    command = "Store torch in Parts rack A1 and tag it as "
+    assert "Change item tags" in (await say(command + "camping")).text
+    assert manager.data == before
+    manager.options = {"allow_tags": True}
+    for invalid in ("", "camping, " + "x" * 61, ", ".join(str(i) for i in range(33))):
+        assert "tag" in (await say(command + invalid)).text
+        assert manager.data == before
+    assert (await say("Store torch and tag it as camping")).follow_up
+    manager.options["allow_tags"] = False
+    assert "Change item tags" in (await say("in Office")).text
+    assert manager.data == before

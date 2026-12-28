@@ -19,6 +19,7 @@ from .inventory import (
     location,
     name,
     new_id,
+    requested_tags,
     spoken,
 )
 
@@ -31,6 +32,7 @@ class Request:
     source: str = ""
     qty: int | None = None
     consumable: bool = False
+    tags: list[str] | None = None
 
 
 @dataclass
@@ -83,6 +85,34 @@ def command_text(raw):
         text,
         flags=re.I,
     )
+
+
+STORE_PREFIX = (
+    r"(?:remember (?:that )?)?(?:i(?:'ve| have)? (?:just )?)?(also )?"
+    r"(?:store|stored|put|keep|left|placed|add) "
+)
+TAG_CLAUSE = re.compile(
+    r"(?:, *(?:and )?| and | then )(?:then )?tag (?:it|them)\b(.*)", re.I
+)
+
+
+def storage_phrase(text):
+    return (
+        re.match(STORE_PREFIX + r"|(?:also )?(?:record|save) ", text, re.I) is not None
+    )
+
+
+def split_tags(text):
+    return requested_tags(re.split(r", *(?:and )?| and ", text, flags=re.I))
+
+
+def split_store_tags(text):
+    """Separate the spoken tag instruction before interpreting the address."""
+    suffix = TAG_CLAUSE.search(text)
+    if not suffix:
+        return text, None
+    labels = re.sub(r"^(?:as|with)(?: |$)", "", suffix[1].strip(), flags=re.I)
+    return text[: suffix.start()].strip(), split_tags(labels)
 
 
 def item_request(text):
@@ -167,7 +197,7 @@ class Dialogue:
     def change_tags(self, item, operation, text):
         if not self.allow_tags:
             return self.respond("Enable Change item tags in Storage Assistant first.")
-        tags = re.split(r", *(?:and )?| and ", text, flags=re.I)
+        tags = split_tags(text)
         message, changed = self.inv.update_tags(item, operation, tags)
         if changed:
             self.changes.append(message)
@@ -201,6 +231,9 @@ class Dialogue:
                 else "No speaker room was supplied."
             )
             return Reply(f"Storage Assistant is ready to store and find items. {room}")
+        tags = None
+        if not s.pending and storage_phrase(text):
+            text, tags = split_store_tags(text)
         if match(
             r"(?:store|add|put|take|move|i've (?:taken|put)) .+ (?:here|in this room)",
             text,
@@ -506,7 +539,9 @@ class Dialogue:
             return self.run(Request(action, title, source=source, qty=qty))
         if m := match(r"store (.+?) in (.+) as (?:a )?consumable", text):
             title, qty = counted(m[1])
-            return self.run(Request("store", title, m[2], qty=qty, consumable=True))
+            return self.run(
+                Request("store", title, m[2], qty=qty, consumable=True, tags=tags)
+            )
         if m := match(r"(?:forget|remove) (.+?) from (.+)", text):
             return self.run(Request("remove", name(m[1]), source=m[2]))
         if m := match(
@@ -535,17 +570,14 @@ class Dialogue:
             if not body or match(r"(?:in|inside|at|to|on) .+", body):
                 dest = body.partition(" ")[2]
                 return self.ask(
-                    Request(action, "", dest),
+                    Request(action, "", dest, tags=tags),
                     "item",
                     "What item would you like to store?",
                 )
             item, dest = split_location(body, self.inv)
             title, qty = counted(item)
-            return self.run(Request(action, title, dest, qty=qty))
-        if m := match(
-            r"(?:remember (?:that )?)?(?:i(?:'ve| have)? (?:just )?)?(also )?(?:store|stored|put|keep|left|placed|add) (.+)",
-            text,
-        ):
+            return self.run(Request(action, title, dest, qty=qty, tags=tags))
+        if m := match(STORE_PREFIX + r"(.+)", text):
             item, dest = split_location(m[2], self.inv)
             if (
                 not s.tidy
@@ -553,10 +585,12 @@ class Dialogue:
                 and not match(r"(?:please )?(?:also )?store .+", text)
             ):
                 return None
-            if s.tidy and not dest:
+            if s.tidy and not dest and not tags:
                 return self.batch(item)
             title, qty = counted(item)
-            return self.run(Request("add" if m[1] else "store", title, dest, qty=qty))
+            return self.run(
+                Request("add" if m[1] else "store", title, dest, qty=qty, tags=tags)
+            )
         if s.tidy:
             return self.batch(text)
         return None
@@ -603,6 +637,10 @@ class Dialogue:
     def follow_up(self, text):
         s = self.s
         r = s.pending
+        if r.action in ("store", "add") and s.question in ("item", "destination"):
+            text, tags = split_store_tags(text)
+            if tags:
+                r.tags = requested_tags([*(r.tags or []), *tags])
         if s.question == "item":
             answer = re.sub(
                 r"^(?:(?:it is|it's) )?(?:called |named )?", "", text, flags=re.I
@@ -641,6 +679,10 @@ class Dialogue:
         return self.run(r)
 
     def run(self, request, *, confirmed=False):
+        if request.tags and not self.allow_tags:
+            raise Problem(
+                "Enable Change item tags in Storage Assistant first. Nothing changed."
+            )
         if (
             self.learn
             and not confirmed
@@ -666,6 +708,7 @@ class Dialogue:
                         request.item,
                         request.destination,
                         request.qty,
+                        request.tags,
                     ),
                 )
         if request.action == "contents":
@@ -683,6 +726,13 @@ class Dialogue:
                     response.text = " ".join(messages) + " " + response.text
                 return response
             messages.append(response)
+            # Only tag a completed placement. Clarifications retain the request,
+            # and a failed tag edit discards the entire draft.
+            if request.tags:
+                note, changed = self.inv.update_tags(request.item, "add", request.tags)
+                messages.append(note)
+                if changed:
+                    self.changes.append(note)
             if not self.s.queue:
                 break
             request = self.s.queue.pop(0)

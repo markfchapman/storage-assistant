@@ -60,7 +60,9 @@ Use **move** for a permanent change. With the local agent or sidebar, try **“S
 
 Open an item in **Items**, enter tags such as `Camping, Prepping` or tap existing tags, then choose **Save item**. Select **All tags → Camping** to see every item with that tag and where it is. You can also ask **“List items tagged camping.”** ChatGPT uses the **Search inventory** permission.
 
-To edit tags by voice, enable **Change item tags** in Storage Assistant’s settings and start a new conversation. It’s off by default. Try **“Tag the torch as camping and prepping”** followed by **“Remove the camping tag from the torch.”** The torch keeps its *prepping* tag and any other tags it already had. [Voice tag guide](https://github.com/markfchapman/storage-assistant/blob/main/docs/guide.md#change-item-tags-by-voice)
+**“Store the torch in Parts Rack A1 and tag it as camping and prepping.”** With ChatGPT, enable **Add items** and **Change item tags** in Storage Assistant’s settings, then start a new conversation. The item, location and tags save together. You can leave **Create locations** off when using an existing compartment.
+
+For an existing item, try **“Tag the torch as camping and prepping”** or **“Remove the camping tag from the torch.”** Other tags stay in place. [Voice tag guide](https://github.com/markfchapman/storage-assistant/blob/main/docs/guide.md#change-item-tags-by-voice)
 
 ## Track consumables
 

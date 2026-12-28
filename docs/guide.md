@@ -33,7 +33,7 @@ All optional permissions are off on a new installation. Everyone using the selec
 | Create locations | Create storage locations and compartment grids, including missing locations during an add or move. Leave this off to restrict those operations to existing locations. |
 | Move items | Move a batch to a new home, take it somewhere temporarily or put it back. |
 | Change quantities | Set a positive count for an existing batch. Report amounts used or bought for consumables, including using the last one. This can trigger the item's optional alerts. |
-| Change item tags | Add or remove named tags on an existing item. This switch also controls tag edits in local voice commands and the sidebar command box. |
+| Change item tags | Add or remove named tags. Enable **Add items** as well to store and tag in one request. This switch also controls tag edits in local voice commands and the sidebar command box. |
 | Delete items with confirmation | Delete an entire item from every location after a separate confirmation. |
 
 For deletion, say the requested phrase, for example **“Confirm delete resistors”**, as the very next message in the same conversation on the same device within two minutes. A simple “yes” cannot delete anything. An intervening inventory change cancels the request.
@@ -397,13 +397,17 @@ In **Settings → Devices & services → Storage Assistant**, open the configura
 
 | Say | Result |
 | --- | --- |
+| “Store the torch in Parts Rack A1 and tag it as camping and prepping.” | Stores the torch in A1 and adds both tags in a single change. |
+| “Store six batteries in the hall cupboard as a consumable and tag them with camping and first aid.” | Records the count and the two tags together. |
 | “Tag the torch as camping and prepping.” | Adds both tags to the saved torch, keeping its other tags. |
 | “Remove the camping tag from the torch.” | Removes *camping* from the torch. *Prepping* stays on it. |
 | “List items tagged prepping.” | Lists the matching items and their locations with **Search inventory** enabled. |
 
-Use the saved item name or a voice alias. You can change several tags in one request. The change applies to every location of that item. Repeating the same request leaves the inventory unchanged. Removing a tag keeps the item, all stock counts and the same tag on other items.
+For combined commands with ChatGPT, enable both **Add items** and **Change item tags**. Existing locations work with **Create locations** off. If the item is already at the destination, only missing tags are added. Its count stays the same. If it is elsewhere, choose whether to add another location or move the item. Moving with ChatGPT requires **Move items**. The tags apply when the placement succeeds.
 
-**Change item tags** is off by default. It covers the selected agent, the local Storage Assistant agent, the sidebar command box and the command action. It works without permission to add, move or delete items. Administrators can still edit tags in the item editor with voice edits switched off.
+For tag edits alone, use the saved item name or a voice alias. You can change several tags in one request. The change applies to every location of that item. Repeating the same request leaves the inventory unchanged. Removing a tag keeps the item, all stock counts and the same tag on other items.
+
+**Change item tags** is off by default. It covers the selected agent, the local Storage Assistant agent, the sidebar command box and the command action. Editing tags alone works without permission to add, move or delete items. Administrators can still edit tags in the item editor with voice edits switched off.
 
 ## Voice, AI and privacy
 

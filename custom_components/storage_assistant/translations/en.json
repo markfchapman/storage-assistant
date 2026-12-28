@@ -28,7 +28,7 @@
           "allow_locations": "Create storage locations and compartment grids, including during an add or move. Home Assistant areas are unchanged.",
           "allow_move": "Move a batch permanently, take it somewhere temporarily or return it home.",
           "allow_quantity": "Set a batch count or report how many consumables were used or bought. At zero, the item is kept. Your optional low-stock alerts may run.",
-          "allow_tags": "Add or remove named tags on existing items. This also enables tag changes in the local assistant and sidebar command box. Other tags and item details stay the same.",
+          "allow_tags": "Add or remove tags by voice. Enable Add items too for the selected agent to store and tag an item together. This switch also enables tag changes in the local assistant and sidebar command box.",
           "allow_delete": "Remove a whole item from every location. Requires a separate spoken or typed confirmation in the same conversation within two minutes."
         }
       }
@@ -65,7 +65,7 @@
           "allow_locations": "Create storage locations and compartment grids, including during an add or move. Home Assistant areas are unchanged.",
           "allow_move": "Move a batch permanently, take it somewhere temporarily or return it home.",
           "allow_quantity": "Set a batch count or report how many consumables were used or bought. At zero, the item is kept. Your optional low-stock alerts may run.",
-          "allow_tags": "Add or remove named tags on existing items. This also enables tag changes in the local assistant and sidebar command box. Other tags and item details stay the same.",
+          "allow_tags": "Add or remove tags by voice. Enable Add items too for the selected agent to store and tag an item together. This switch also enables tag changes in the local assistant and sidebar command box.",
           "allow_delete": "Remove a whole item from every location. Requires a separate spoken or typed confirmation in the same conversation within two minutes."
         }
       }

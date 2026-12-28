@@ -331,6 +331,25 @@ async def test_config_flow_and_agent(tmp_path, monkeypatch):
             )
         )
         assert added.data["changed"] and target.data["result"] in added.data["result"]
+        # The existing store tool supports an atomic placement with tags. Recheck
+        # permissions even for a tool cached when the conversation began.
+        combined = llm_helpers.ToolInput(
+            tool_name="storage_assistant__store",
+            tool_args={
+                "item": "torch",
+                "location": "Kallax A1",
+                "tags": ["camping", "prepping"],
+            },
+        )
+        previous = manager.data["revision"]
+        assert (await api.async_call_tool(combined)).error
+        assert manager.data["revision"] == previous
+        manager.options["allow_tags"] = True
+        result = await api.async_call_tool(combined)
+        assert result.data["changed"] and not result.data["ask_user"]
+        assert "Workshop, Kallax unit, A1" in result.data["result"]
+        assert "camping and prepping" in result.data["result"]
+        assert manager.data["revision"] == previous + 1
         assert manager.data["places"] == places
         manager.options = old
         assert await hass.config_entries.async_reload(entry.entry_id)
@@ -344,12 +363,11 @@ async def test_config_flow_and_agent(tmp_path, monkeypatch):
                 "speech"
             ]
         )
-        assert (
-            "No items"
-            in (await speak("List items tagged camping")).response.speech["plain"][
-                "speech"
-            ]
-        )
+        camping = (await speak("List items tagged camping")).response.speech["plain"][
+            "speech"
+        ]
+        assert "torch" in camping and "Workshop, Kallax unit, A1" in camping
+        assert "soldering tips" not in camping
         result = (await speak("Find resistors")).response.speech["plain"]["speech"]
         assert "D1" in result and "D2" in result
         assert (

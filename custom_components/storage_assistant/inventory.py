@@ -85,6 +85,13 @@ def item_tags(values):
     return list(tags.values())
 
 
+def requested_tags(values):
+    """Reject incomplete voice edits instead of applying a partial list."""
+    if not values or any(not clean(value) for value in values):
+        raise Problem("Please name each tag to change.")
+    return item_tags(values)
+
+
 def name(text: str) -> str:
     text = re.sub(
         r"^(?:(?:the|my|our|some|a|an)\s+)+", "", clean(text), flags=re.IGNORECASE
@@ -750,9 +757,7 @@ class Inventory:
         """Apply only the named changes to one saved item, never a spelling guess."""
         if operation not in ("add", "remove"):
             raise Problem("Choose whether to add or remove tags.")
-        if not values or any(not clean(value) for value in values):
-            raise Problem("Please name each tag to change.")
-        requested = item_tags(values)
+        requested = requested_tags(values)
         item = self.item(text)
         title = item["name"]
         current = item.get("tags", [])

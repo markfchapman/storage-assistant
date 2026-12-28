@@ -13,6 +13,7 @@ from .inventory import (
     close_spelling,
     key,
     name,
+    spoken,
     spoken_key,
 )
 
@@ -41,7 +42,7 @@ class Correction:
             return inv.items[self.identifier]["name"]
         return inv.say(self.identifier)
 
-    def question(self, inv, action, item="", destination="", quantity=None):
+    def question(self, inv, action, item="", destination="", quantity=None, tags=None):
         title = self.title(inv)
         operation = ""
         if action in ("store", "add", "move", "take", "return"):
@@ -51,7 +52,8 @@ class Correction:
                 word = "in" if verb == "store" else "to"
                 where = f" {word} {destination}"
             count = f"{quantity} " if quantity else ""
-            operation = f"I'll {verb} {count}{title if self.kind == 'items' else item}{where} if you confirm. "
+            tagging = f" and tag it with {spoken(tags)}" if tags else ""
+            operation = f"I'll {verb} {count}{title if self.kind == 'items' else item}{where}{tagging} if you confirm. "
         return f'{operation}Did you mean {title} and should I remember "{self.alias}" as another name for it?'
 
     def save(self, inv):

@@ -12,7 +12,8 @@ from homeassistant.helpers.llm import LLM_API_ASSIST, Tool, ToolAnnotations, Too
 from .ai_inventory import Turn, apply_change, confirm_alias, lookup, offer_alias
 from .const import DOMAIN
 from .conversation import speaker_area
-from .inventory import MAX_TAGS, Inventory, Problem, clean, key
+from .inventory import MAX_TAGS, Inventory, Problem, clean, key, requested_tags
+from .speech import TAG_CLAUSE, command_text, storage_phrase
 
 
 def allowed(manager, context, permission):
@@ -53,6 +54,8 @@ def validate_args(schema, raw):
     for field, value in args.items():
         if field in ("columns", "rows", "quantity") and type(value) is not int:
             raise Problem("A count or dimension must be a whole number.")
+        if field == "tags":
+            args[field] = requested_tags(value)
         if isinstance(value, str):
             args[field] = clean(value)
             if not args[field] or len(args[field]) > 120:
@@ -91,6 +94,12 @@ class InventoryTool(Tool):
             return denied
         try:
             args = validate_args(self.parameters, tool_input.tool_args)
+            if self.action in ("store", "move", "create_location") and any(
+                TAG_CLAUSE.search(args.get(field, "")) for field in ("item", "location")
+            ):
+                raise Problem(
+                    "Pass the item, location and tags separately in one store call."
+                )
             area = (
                 speaker_area(hass, llm_context)
                 if self.action
@@ -121,14 +130,31 @@ class InventoryTool(Tool):
                     manager, llm_context, self.permission
                 ):
                     return denied
+                if "tags" in args and not allowed(manager, llm_context, "allow_tags"):
+                    raise Problem(
+                        "Enable Change item tags in Storage Assistant first. Nothing changed."
+                    )
                 learn = allowed(manager, llm_context, "allow_learn") and allowed(
                     manager, llm_context, "allow_lookup"
                 )
                 turn = (
                     current_turn(hass)
-                    if learn or self.action in ("delete", "adjust_stock")
+                    if learn
+                    or self.action
+                    in ("delete", "adjust_stock", "store", "move", "update_tags")
                     else None
                 )
+                # Refuse a split write if the agent drops the tag clause or tries
+                # to tag the item before a combined placement has succeeded.
+                if turn and (
+                    self.action == "update_tags"
+                    or (self.action in ("store", "move") and "tags" not in args)
+                ):
+                    text = command_text(turn.text)
+                    if storage_phrase(text) and TAG_CLAUSE.search(text):
+                        raise Problem(
+                            "Use one store call with tags. Both Add items and Change item tags are required."
+                        )
                 owner = (
                     "ai",
                     llm_context.agent_id,
@@ -207,6 +233,7 @@ class InventoryTool(Tool):
 
 COUNT = vol.All(int, vol.Range(min=1, max=999999999))
 DIMENSION = vol.All(int, vol.Range(min=1, max=26))
+TAGS = vol.All([str], vol.Length(min=1, max=MAX_TAGS))
 TOOLS = (
     InventoryTool(
         "confirm_alias",
@@ -253,7 +280,7 @@ TOOLS = (
         {
             vol.Required("item"): str,
             vol.Required("operation"): vol.In(["add", "remove"]),
-            vol.Required("tags"): vol.All([str], vol.Length(min=1, max=MAX_TAGS)),
+            vol.Required("tags"): TAGS,
         },
     ),
     InventoryTool(
@@ -285,6 +312,9 @@ TOOLS = (
         "location, for example 'Parts rack A1'. Give the item name alone and an optional initial quantity. "
         "Omit additional unless the user explicitly wants another batch alongside existing ones. "
         "Set consumable=true with a starting count only when asked to track a new consumable. "
+        "For 'Store the torch in Parts rack A1 and tag it as camping and prepping', pass "
+        'item "torch", location "Parts rack A1", tags ["camping", "prepping"] in this one call. '
+        "Omit tags unless requested. Never include tag instructions in the location. "
         "Use adjust_stock for purchases of existing supplies and move for relocation.",
         {
             vol.Required("item"): str,
@@ -292,6 +322,7 @@ TOOLS = (
             vol.Optional("quantity"): COUNT,
             vol.Optional("additional"): bool,
             vol.Optional("consumable"): bool,
+            vol.Optional("tags"): TAGS,
         },
     ),
     InventoryTool(
@@ -313,12 +344,14 @@ TOOLS = (
         "Move an item or put it back",
         "Move one existing batch. Mode move changes its usual home, take changes only its current location, "
         "return puts it back at its usual home. Supply location for move or take only. "
-        "Use from_location to choose among multiple batches.",
+        "Use from_location to choose among multiple batches. For a permanent move, include "
+        "any tags requested with the original placement. Omit tags otherwise.",
         {
             vol.Required("item"): str,
             vol.Required("mode"): vol.In(["move", "take", "return"]),
             vol.Optional("location"): str,
             vol.Optional("from_location"): str,
+            vol.Optional("tags"): TAGS,
         },
     ),
     InventoryTool(
@@ -386,11 +419,17 @@ def async_get_tools(hass, llm_context, api_id):
     )
     if allowed(manager, llm_context, "allow_tags"):
         prompt += (
-            " For adding or removing item tags use storage_assistant__update_tags with "
-            "only the requested tags in one call. No location or quantity is needed."
+            " For tag edits alone use storage_assistant__update_tags with just the requested tags. "
+            "For a combined store and tag request use storage_assistant__store once with tags. "
+            "Keep the tags on all follow-ups, including store with additional=true or move with "
+            "mode=move after the user chooses. Never split the request into separate changes. "
+            "If Add items is unavailable, explain that storing with tags requires both permissions."
         )
     else:
-        prompt += " Changing item tags requires the Change item tags permission."
+        prompt += (
+            " Changing item tags requires the Change item tags permission. "
+            "If asked to store and tag together, explain this and make no changes."
+        )
     if allowed(manager, llm_context, "allow_quantity"):
         prompt += (
             " Checking out a consumable means using it up. For reports of use, checkout or purchases use storage_assistant__adjust_stock once with the "
