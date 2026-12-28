@@ -6,21 +6,20 @@ Remember where you put things with Home Assistant Assist. Say **“Store resisto
 
 ![Storage Assistant sidebar with example household items](docs/inventory.png)
 
-## Install with HACS
+## Install with Marketplace
 
-**[Open Storage Assistant in HACS](https://my.home-assistant.io/redirect/hacs_repository/?owner=markfchapman&repository=storage-assistant&category=integration)**
+**[Open Storage Assistant in Marketplace](https://my.home-assistant.io/redirect/hacs_repository/?owner=markfchapman&repository=storage-assistant&category=integration)**
 
-To [add the repository manually](https://www.hacs.xyz/docs/faq/custom_repositories/), open **HACS → ⋮ → Custom repositories**. Paste the following URL, choose **Integration**, and select **Add**.
+To [add the repository manually](https://www.home-assistant.io/integrations/marketplace/#custom-repositories), sign in as a Home Assistant administrator.
 
-```text
-https://github.com/markfchapman/storage-assistant
-```
-
-Find **Storage Assistant** in HACS, select **Download**, then restart Home Assistant.
+1. Open **Settings → Marketplace** and select **Add from link** in the upper right.
+2. Connect your GitHub account if prompted.
+3. Paste `https://github.com/markfchapman/storage-assistant` into **GitHub link** and select **Add**. If asked for the type, select **Integration**.
+4. Open **Storage Assistant**, select **Install**, review the version, and confirm. Restart Home Assistant if prompted.
 
 ## Set up Assist
 
-1. Go to **Settings → Devices & services → Add integration** and choose **Storage Assistant**.
+1. Continue in the setup dialog. If it did not open, go to **Settings → Devices & services → Add integration** and choose **Storage Assistant**.
 2. Choose the conversation agent you normally use for other questions, such as **OpenAI Conversation** or **Home Assistant**. You can change this later in the integration options.
 3. Under **Settings → Voice assistants**, edit your existing English assistant. Change its **conversation agent** to **Storage Assistant**. Keep your speech recognition, voice, language and wake word. Check that the speaker uses this assistant.
 4. Try **“Store test keys in the hall drawer”**, then **“Find test keys”**. Say **“Remove test keys from the hall drawer”** to remove the test record. You can also type these commands in Assist or the Storage Assistant sidebar.
