@@ -720,6 +720,63 @@ async def learn_test_aliases(manager, say):
     return inv.item_id("Dremmel"), inv.resolve("Kallax")
 
 
+async def test_panel_adds_one_alias_at_a_time_with_learning_off(manager, say):
+    iid, pid = await learn_test_aliases(manager, say)
+    manager.options["allow_learn"] = False
+    for kind, identifier, alias in (
+        ("places", pid, "Parts rack"),
+        ("items", iid, "Rotary tool"),
+    ):
+        before = deepcopy(manager.data)
+        fields = {"kind": kind, "identifier": identifier, "alias": alias}
+        await manager.edit("add_alias", fields, "panel", before["revision"])
+        original = before[kind][identifier]
+        assert manager.data[kind][identifier] == {
+            **original,
+            "aliases": [*original["aliases"], alias],
+        }
+        assert alias in manager.data["history"][0]["text"]
+        with pytest.raises(Problem, match="Refresh"):
+            await manager.edit("add_alias", fields, "panel", before["revision"])
+    restarted = Manager(manager.store, deepcopy(manager.store.data), manager.options)
+    result = await restarted.command("Move rotary tool to parts rack B2", "speaker")
+    assert not result.follow_up and "Office, Kallax, B2" in result.text
+    assert "B2" in (await restarted.command("Find Dremmel", "speaker")).text
+    assert "Undone" in (await say("undo", "panel")).text
+    assert manager.data["items"] == before["items"]
+    assert manager.data["places"] == before["places"]
+
+
+async def test_panel_checks_manual_aliases_and_managed_locations(manager, say):
+    iid, pid = await learn_test_aliases(manager, say)
+    await say("Store keys in Office")
+    inv = Inventory(manager.data)
+    office = inv.resolve("Office")
+    before = deepcopy(manager.data)
+    for kind, identifier, names in (
+        ("items", iid, ["  ", "a,b", "Dremmel", "DREMEL", "key", "x" * 121]),
+        ("places", pid, ["the Kallax", "  Parts  SHELF ", "calax"]),
+        ("places", office, ["Study"]),
+        ("places", inv.resolve("Kallax A1"), ["A two"]),
+        ("items", "missing", ["spare"]),
+    ):
+        for alias in names:
+            fields = {"kind": kind, "identifier": identifier, "alias": alias}
+            with pytest.raises(Problem):
+                await manager.edit("add_alias", fields, "panel", before["revision"])
+    assert manager.data == before
+    fields = {"kind": "places", "identifier": office, "alias": "Den"}
+    await manager.edit("add_alias", fields, "panel", before["revision"])
+    await manager.sync_areas({"o": ("Office", ["Study"])})
+    inv = Inventory(manager.data)
+    assert inv.resolve("Den") == inv.resolve("Study") == office
+    assert inv.places[office]["area_aliases"] == ["Study"]
+    await delete_location(manager, pid)
+    fields["identifier"] = Inventory(manager.data).resolve("Catch-all")
+    with pytest.raises(Problem, match="automatically"):
+        await manager.edit("add_alias", fields, "panel", manager.data["revision"])
+
+
 async def test_alias_editor_preserves_learning_and_undo(manager, say):
     iid, pid = await learn_test_aliases(manager, say)
     saved = deepcopy(manager.data)

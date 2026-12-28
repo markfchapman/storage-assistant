@@ -767,14 +767,18 @@ class Inventory:
                 record.pop("photo", None)
 
     def edit_alias(self, kind, identifier, alias, replacement):
-        """Change exactly one locally managed alias without resubmitting the record."""
+        """Add, replace or remove one local alias without resubmitting the record."""
         record = self.data[kind].get(identifier)
-        if not record or alias not in record["aliases"]:
+        if not record:
+            raise Problem("That entry no longer exists. Refresh the inventory.")
+        if alias is not None and alias not in record["aliases"]:
             raise Problem("That alias no longer exists. Refresh the inventory.")
         if kind == "places":
             self._check_storage(identifier)
         title = record["name"] if kind == "items" else self.path(identifier)
         if replacement is None:
+            if alias is None:
+                raise Problem("Enter an alias.")
             record["aliases"].remove(alias)
             record.setdefault("learned_aliases", {}).pop(alias, None)
             return f'Removed "{alias}" from {title}.'
@@ -790,8 +794,14 @@ class Inventory:
         }:
             raise Problem("That name or alias is already in use.")
         learned = record.get("learned_aliases", {}).get(alias)
-        aliases = [new if n == alias else n for n in record["aliases"]]
+        aliases = list(record["aliases"])
+        if alias is None:
+            aliases.append(new)
+        else:
+            aliases[aliases.index(alias)] = new
         self.edit(kind, identifier, record["name"], aliases, record.get("parent"))
+        if alias is None:
+            return f'Added "{new}" as an alias for {title}.'
         if learned:
             record["learned_aliases"][new] = learned
         return f'Changed "{alias}" to "{new}" for {title}.'

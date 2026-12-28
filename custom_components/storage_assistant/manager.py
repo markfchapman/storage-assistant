@@ -157,7 +157,9 @@ class Manager:
             if kind not in ("places", "items"):
                 raise Problem("Unknown record type.")
             identifier = fields.get("identifier")
-            if command in ("edit_alias", "remove_alias"):
+            if command == "add_alias":
+                message = inv.edit_alias(kind, identifier, None, fields["alias"])
+            elif command in ("edit_alias", "remove_alias"):
                 message = inv.edit_alias(
                     kind,
                     identifier,

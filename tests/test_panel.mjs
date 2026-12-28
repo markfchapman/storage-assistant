@@ -116,6 +116,63 @@ test("alias filters show editable local names, including older unclassified alia
   assert.doesNotMatch(list.innerHTML,/Spares|Parts shelf/);
 });
 
+test("Add alias offers items and full location paths even before the first alias",()=>{
+  const {panel,list}=fixture();
+  panel.data.places.loose.catch_all=1;
+  panel.data.items.keys.name="Keys <spare>";
+  const tools={},type={},search={focus(){}},choices={};
+  const controls={"#list":list,"#tools":tools,"#alias-filter":type,"#alias-search":search,
+    "#alias-options":choices,dialog:{showModal(){}}};
+  panel.$=selector=>controls[selector]??={};
+  panel.aliasKind="places";
+  panel.aliasFilters();
+  assert.match(list.innerHTML,/No aliases yet/);
+  assert.match(tools.innerHTML,/Add alias/);
+  controls["#add-alias"].onclick();
+  assert.equal(type.value,"places");
+  assert.match(choices.innerHTML,/Office +\/ +Parts rack +\/ +D2 · Drawer/);
+  assert.match(choices.innerHTML,/data-owner="room"/);
+  assert.doesNotMatch(choices.innerHTML,/Workbench|Keys/);
+  search.value="D2 office";
+  search.oninput();
+  assert.match(choices.innerHTML,/data-owner="cell"/);
+  assert.doesNotMatch(choices.innerHTML,/data-owner="room"/);
+  type.value="items";
+  type.onchange();
+  assert.match(choices.innerHTML,/Keys &lt;spare&gt;/);
+  assert.doesNotMatch(choices.innerHTML,/data-owner="cell"/);
+  search.value="missing";
+  search.oninput();
+  assert.match(choices.innerHTML,/No matches/);
+});
+
+test("new aliases use the chosen record and the revision shown in the editor",async()=>{
+  for(const [kind,owner] of [["items","keys"],["places","unit"]]){
+    const {panel}=fixture();
+    const input={value:"",focus(){},select(){}},submit={};
+    const form={elements:{namedItem:()=>input},querySelector:()=>submit,contains:b=>b===submit};
+    const controls={"#form":form,dialog:{open:true,close(){}}, "#q":{value:"hidden"}};
+    panel.$=selector=>controls[selector]??={};
+    panel.tab="aliases";
+    panel.aliasSource="learned";
+    panel.aliasKind=kind==="items"?"places":"items";
+    panel.data.revision=4;
+    panel.aliasEditor({kind,owner},false,()=>{});
+    assert.ok(submit.disabled);
+    panel.data.revision=5;
+    input.value="  Spare  ";
+    input.oninput();
+    let sent;
+    panel.request=async(...args)=>{sent=args;return {speech:"Saved"}};
+    panel.notify=()=>{};
+    await form.onsubmit({preventDefault(){}});
+    assert.deepEqual(sent,["add_alias",{revision:4,fields:{kind,identifier:owner,alias:"Spare"}}]);
+    assert.equal(panel.aliasSource,"");
+    assert.equal(panel.aliasKind,kind);
+    assert.equal(controls["#q"].value,"");
+  }
+});
+
 test("deletion review counts each item once and includes nested and borrowed items",()=>{
   const {panel}=fixture();
   panel.data.items.keys.spots[0].at="unit";

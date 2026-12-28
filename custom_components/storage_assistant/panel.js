@@ -227,6 +227,14 @@ summary{cursor:pointer}
 .alias-origin .sub{font-size:12px;margin-top:2px}
 .alias-confirm,.alias-target{overflow-wrap:anywhere}
 .alias-target{margin:18px 0;padding:13px;background:var(--subtle);border-radius:12px}
+.alias-target .push{color:var(--accent-ink);font-size:14px}
+.alias-search{display:flex;gap:8px;margin:14px 0}
+.alias-search input{flex:1}
+#alias-options{max-height:min(40dvh,350px);overflow:auto;border:1px solid var(--line);border-radius:12px}
+#alias-options button{width:100%;text-align:left;justify-content:flex-start;padding:12px;overflow-wrap:anywhere}
+#alias-options button+button{border-top:1px solid var(--line);border-radius:0}
+#alias-options button:focus-visible{outline-offset:-3px}
+#alias-options p{padding:18px;text-align:center}
 @media(max-width:780px){
   .alias-entry{padding:15px 16px;grid-template-columns:1fr auto;gap:10px 14px}
   .alias-entry>.title{grid-column:1/-1;grid-row:2;font-size:14px}
@@ -235,6 +243,11 @@ summary{cursor:pointer}
   .alias-actions{grid-column:1/-1;justify-content:flex-end;margin:-4px -6px -9px 0;gap:10px}
   #tools:has(#alias-source){display:grid;grid-template-columns:1fr 1fr}
   #tools:has(#alias-source) select{width:100%;font-size:14px;padding:10px 6px}
+  #add-alias{grid-column:1/-1}
+  .alias-search{flex-wrap:wrap}
+  .alias-search input{flex-basis:180px}
+  .alias-search select{flex:auto}
+  .alias-search input,.alias-search select,#form input[name="alias"]{font-size:16px}
 }
 @media(max-width:395px){nav{justify-content:space-between;gap:5px}nav button{padding-inline:0}}
 .type-heading{padding-block:6px}
@@ -727,7 +740,8 @@ class StoragePanel extends HTMLElement {
       <option value="">All aliases</option><option value="learned">Learned</option><option value="other">Other aliases</option>
       </select><select id="alias-kind" aria-label="Alias type">
       <option value="">All types</option><option value="items">Items</option><option value="places">Locations</option>
-      </select>`;
+      </select><button id="add-alias" class="primary">${glyph("plus")}Add alias</button>`;
+    this.$("#add-alias").onclick=()=>this.pickAliasTarget();
     const source=this.$("#alias-source"),kind=this.$("#alias-kind");
     source.value=this.aliasSource||"";
     kind.value=this.aliasKind||"";
@@ -766,7 +780,7 @@ class StoragePanel extends HTMLElement {
     if(!rows.length){
       list.innerHTML=`<div class="empty">${this.thumbnail({},"tag-outline")}
         ${total?`<h2>No matching aliases</h2><p>Try another name or change the filters.</p>`:
-        `<h2>No aliases yet</h2><p>Enable Learn confirmed aliases in Storage Assistant settings or add other names to an item or location.</p>`}</div>`;
+        `<h2>No aliases yet</h2><p>Choose Add alias to give an existing item or location another name for voice searches.</p>`}</div>`;
       return;
     }
     const date=new Intl.DateTimeFormat(undefined,{day:"numeric",month:"short",year:"numeric"});
@@ -788,25 +802,81 @@ class StoragePanel extends HTMLElement {
       }).join("");
   }
 
-  aliasEditor({kind,owner,alias},remove){
+  aliasChoices(){
+    const items=Object.entries(this.data.items).map(([id,item])=>({
+      kind:"items",id,title:item.name,path:item.spots.map(s=>this.path(s.at)).join(" · ")
+    })).sort((a,b)=>a.title.localeCompare(b.title,undefined,{numeric:true}));
+    const places=this.paths.filter(([id])=>!this.data.places[id].catch_all)
+      .map(([id,path])=>({kind:"places",id,title:path,path:""}));
+    return [...items,...places];
+  }
+
+  pickAliasTarget(filter=this.aliasKind,query=""){
+    const dialog=this.$("dialog"),form=this.$("#form"),choices=this.aliasChoices();
+    form.innerHTML=`<div class="top"><h2>Add alias</h2>
+      <button type="button" class="icon" id="close" title="Close">${glyph("close")}</button></div>
+      <p>Choose an existing item or location.</p>
+      <div class="alias-search">
+        <input id="alias-search" type="search" class="field" placeholder="Search by name or room" aria-label="Find an item or location" autocomplete="off" autofocus>
+        <select id="alias-filter" aria-label="Show items or locations">
+          <option value="">All types</option><option value="items">Items</option><option value="places">Locations</option>
+        </select>
+      </div>
+      <div id="alias-options"></div>
+      <div class="row"><button type="button" id="cancel" class="push">Cancel</button></div>`;
+    this.$("#close").onclick=this.$("#cancel").onclick=()=>dialog.close();
+    const search=this.$("#alias-search"),type=this.$("#alias-filter"),list=this.$("#alias-options");
+    search.value=query;type.value=filter||"";
+    const render=()=>{
+      const terms=search.value.toLowerCase().trim().split(/\s+/).map(matchesQuery);
+      const matches=choices.filter(({kind,title,path})=>(!type.value||type.value===kind)&&
+        terms.every(match=>match(title+" "+path)));
+      list.innerHTML=matches.map(({kind,id,title,path})=>{
+        const item=kind==="items";
+        return `<button type="button" data-kind="${kind}" data-owner="${esc(id)}">
+          ${this.thumbnail({},item?"package-variant-closed":"archive-outline",item)}
+          <span>${esc(title)}<span class="sub">${item?"Item":"Location"}${path?" · "+esc(path):""}</span></span>
+          <span class="push">${glyph("chevron-right")}</span></button>`;
+      }).join("")||`<p class="muted">${choices.length?"No matches. Try another name or type.":"Create an item or location first."}</p>`;
+      list.scrollTop=0;
+    };
+    search.oninput=type.onchange=render;
+    render();
+    list.onclick=e=>{
+      const button=e.target.closest("button");
+      if(button)this.aliasEditor(button.dataset,false,()=>this.pickAliasTarget(type.value,search.value));
+    };
+    form.onsubmit=e=>{
+      e.preventDefault();
+      if(list.childElementCount===1)list.querySelector("button")?.click();
+    };
+    if(!dialog.open)dialog.showModal();
+    search.focus();
+  }
+
+  aliasEditor({kind,owner,alias},remove,changeTarget){
     const dialog=this.$("dialog"),form=this.$("#form");
     const revision=this.data.revision;
     const item=kind==="items",record=this.data[kind][owner];
+    if(!record)return this.pickAliasTarget();
     const target=item?record.name:this.path(owner);
-    const action=remove?"Remove":"Edit";
+    const adding=alias===undefined;
+    const action=adding?"Add":remove?"Remove":"Edit";
     form.innerHTML=`<div class="top"><h2>${action} alias</h2>
       <button type="button" class="icon" id="close" title="Close">${glyph("close")}</button></div>
       <div class="title alias-target">${this.thumbnail(record,item?"package-variant-closed":"archive-outline",item)}
-        <span><span class="sub">${item?"Item":"Location"}</span>${esc(target)}</span></div>
+        <span><span class="sub">${item?"Item":"Location"}</span>${esc(target)}</span>
+        ${adding?`<button type="button" id="change-target" class="push">Change</button>`:""}</div>
       ${remove?`<p class="alias-confirm">Remove <strong>“${esc(alias)}”</strong> as an alias? The ${item?"item":"location"} and its other names will stay the same.</p>`:
         `<label>Alias<input name="alias" class="field" value="${esc(alias)}" autofocus required maxlength="120" autocomplete="off"></label>
-          <p class="muted">Only this voice search name will change.</p>`}
+          <p class="muted">${adding?"Enter one other name or spelling to use with Assist.":"Only this voice search name will change."}</p>`}
       <div id="error" role="alert"></div><div class="row">
         <button type="button" id="cancel" class="push" ${remove?"autofocus":""}>Cancel</button>
         <button type="submit" class="${remove?"danger secondary":"primary"}">${remove?"Remove alias":"Save alias"}</button>
       </div>`;
     const close=()=>dialog.close();
     this.$("#close").onclick=this.$("#cancel").onclick=close;
+    if(adding)this.$("#change-target").onclick=changeTarget;
     const submit=form.querySelector('[type="submit"]');
     const input=form.elements.namedItem("alias");
     if(input){
@@ -816,13 +886,21 @@ class StoragePanel extends HTMLElement {
     form.onsubmit=async event=>{
       event.preventDefault();
       if(submit.disabled)return;
-      const fields={kind,identifier:owner,alias};
-      if(!remove)fields.name=input.value.trim();
+      const fields={kind,identifier:owner,alias:adding?input.value.trim():alias};
+      if(!remove&&!adding)fields.name=input.value.trim();
       submit.disabled=true;
       if(input)input.disabled=true;
       try{
-        const result=await this.request(remove?"remove_alias":"edit_alias",{fields,revision});
-        if(form.contains(submit))close();
+        const result=await this.request(adding?"add_alias":remove?"remove_alias":"edit_alias",{fields,revision});
+        if(form.contains(submit)){
+          close();
+          if(adding&&this.tab==="aliases"){
+            if(this.aliasSource==="learned")this.aliasSource="";
+            if(this.aliasKind&&this.aliasKind!==kind)this.aliasKind=kind;
+            this.$("#q").value=this.query="";
+            this.aliasFilters();
+          }
+        }
         this.notify(result.speech);
       }catch(e){
         if(form.contains(submit))this.$("#error").textContent=e.message||"Could not update the alias.";
@@ -831,8 +909,8 @@ class StoragePanel extends HTMLElement {
         if(input)input.disabled=false;
       }
     };
-    dialog.showModal();
-    if(input)input.select();
+    if(!dialog.open)dialog.showModal();
+    if(input){input.focus();input.select()}
   }
 
   drawList(){

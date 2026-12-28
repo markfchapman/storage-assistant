@@ -151,6 +151,25 @@ async def test_store_and_relocate(setup):
     )
 
 
+async def test_manual_aliases_are_available_to_assist_without_learning(setup):
+    _, manager, _, call = setup
+    await manager.command("Create a 2 by 2 grid called Kallax", "setup")
+    await manager.command("Store Dremmel in Kallax A1", "setup")
+    manager.options.update(allow_learn=False, allow_locations=False)
+    inv = Inventory(manager.data)
+    for kind, identifier, alias in (
+        ("places", inv.resolve("Kallax"), "Tool rack"),
+        ("items", inv.item_id("Dremmel"), "Rotary tool"),
+    ):
+        fields = {"kind": kind, "identifier": identifier, "alias": alias}
+        await manager.edit("add_alias", fields, "panel", manager.data["revision"])
+    moved = await call("move", item="Rotary tool", mode="move", location="Tool rack B2")
+    assert moved.data["changed"]
+    assert "Kallax, B2" in (await call("find", item="Rotary tool")).data["result"]
+    assert "Dremmel" in (await call("contents", location="Tool rack B2")).data["result"]
+    assert len(manager.data["items"]) == 1 and len(manager.data["places"]) == 5
+
+
 async def test_reassign_from_catch_all_without_location_permissions(setup):
     _, manager, _, call = setup
     await manager.sync_areas({"o": ("Office", [])})

@@ -80,6 +80,7 @@ async def test_household_read_only_labels():
         "save",
         "delete",
         "set_types",
+        "add_alias",
         "edit_alias",
         "remove_alias",
     ):

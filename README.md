@@ -4,7 +4,7 @@
 
 Remember where you put things with Home Assistant Assist. Say **“Store resistors in Parts Rack drawer D1”** and later **“Find resistors.”** A single household inventory holds locations, quantities, photos and recent changes on your Home Assistant server.
 
-**Version 0.11.0** · English · Home Assistant Core 2026.12 or newer · Tested with Core 2026.12.3
+**Version 0.12.0** · English · Home Assistant Core 2026.12 or newer · Tested with Core 2026.12.3
 
 ![Storage Assistant in dark mode showing rooms and storage locations](docs/inventory.png)
 
@@ -56,7 +56,7 @@ Say **“Storage Assistant status”** to check the connection and assigned room
 
 ## Manual installation
 
-Download the installation ZIP named `storage-assistant-0.11.0.zip` from the [release page](https://github.com/markfchapman/storage-assistant/releases/latest) and extract it into your Home Assistant configuration directory. Check that `/config/custom_components/storage_assistant/manifest.json` exists. Restart Home Assistant and follow the setup steps above. Back up your configuration before replacing an existing installation.
+Download the installation ZIP named `storage-assistant-0.12.0.zip` from the [release page](https://github.com/markfchapman/storage-assistant/releases/latest) and extract it into your Home Assistant configuration directory. Check that `/config/custom_components/storage_assistant/manifest.json` exists. Restart Home Assistant and follow the setup steps above. Back up your configuration before replacing an existing installation.
 
 ## Rooms and locations
 
@@ -94,9 +94,9 @@ With a compatible AI agent, a named unit can also be found outside the speaker's
 
 Try **“Store the temperature probe in Parts Rack position A one”** and then ask **“What's in Parts Rack A1?”** You can leave **Create locations** off. **Search inventory** lets the agent check a unit and its compartments even when they are empty. The agent can request up to 40 locations at a time or look up a specific address.
 
-Storage Assistant recognises common variations such as doubled letters and a hard initial C or K in a unit name. It prefers exact names and aliases. If several units match, include the room. For other recurring transcriptions, open the unit in **Locations → Edit** and enter the spelling Assist heard under **Other names for voice searches**.
+Storage Assistant recognises common variations such as doubled letters and a hard initial C or K in a unit name. It prefers exact names and aliases. If several units match, include the room. You can [add another name](#review-and-correct-aliases) before using the unit with Assist.
 
-**Find** also checks similar item spellings and reports the saved name with the location. A spelling suggestion alone cannot change an existing item, its count or its locations. Open the item in **Items** to add an alias if you want to use that spelling for changes.
+**Find** also checks similar item spellings and reports the saved name with the location. A spelling suggestion alone cannot change an existing item, its count or its locations. Save the spelling as an alias to use it for changes.
 
 ### Learn from voice corrections
 
@@ -116,7 +116,15 @@ Aliases are shared by the household. Turning learning off stops new offers and k
 
 ### Review and correct aliases
 
-Open **Storage Assistant → Aliases** as an administrator. Choose **Learned** to see confirmed voice corrections, newest first. Filter by **Items** or **Locations**, or search by alias, saved name, room or compartment.
+Open **Storage Assistant → Aliases** as an administrator. You can add names in advance, even with **Learn confirmed aliases** switched off.
+
+1. Choose **Add alias**. Search by name or room and optionally filter by **Items** or **Locations**.
+2. Select an existing item, room, storage unit or compartment. Check the full path if two compartments have the same label.
+3. Enter one name or spelling and choose **Save alias**. Repeat for any other names.
+
+For example, add “Hobby rack” to the unit “Kallax” and “Rotary tool” to the item “Dremmel”. You can immediately say **“Move the rotary tool to Hobby rack B2.”** An alias on a unit works across its compartments. Room aliases added here stay in Storage Assistant.
+
+Choose **Other aliases** to see manual entries and older names of unknown origin. Choose **Learned** to see confirmed voice corrections, newest first.
 
 ![The Aliases tab with learned corrections, their dates and the items or locations they refer to](docs/aliases.png)
 

@@ -166,6 +166,7 @@ _FIELDS = {
                 "delete",
                 "save",
                 "set_types",
+                "add_alias",
                 "edit_alias",
                 "remove_alias",
             ]
