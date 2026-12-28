@@ -244,6 +244,32 @@ class Inventory:
             ids |= new
         return ids
 
+    def label_contents(self, pid):
+        """Project just the visible names and counts at or below a scanned label."""
+        place = self.places[pid]
+        subtree = self.descendants(pid)
+        prefix = self.path(pid) + " / "
+        rows = []
+        for item in self.items.values():
+            spots = [
+                {
+                    "location": self.path(s["at"]).removeprefix(prefix)
+                    if s["at"] != pid
+                    else "",
+                    "qty": s.get("qty"),
+                }
+                for s in item["spots"]
+                if s["at"] in subtree
+            ]
+            if spots:
+                rows.append({"name": item["name"], "spots": spots})
+        return {
+            "name": place["name"],
+            "compartment_label": place.get("compartment_label"),
+            "parent": self.path(place["parent"]),
+            "items": sorted(rows, key=lambda row: row["name"].casefold()),
+        }
+
     def add_place(self, title, parent=None):
         title = location(title)
         if parent and parent not in self.places:

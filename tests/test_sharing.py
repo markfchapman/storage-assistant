@@ -1,0 +1,89 @@
+"""The label reader uses a narrow authenticated command separate from panel management."""
+
+from copy import deepcopy
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
+
+import probatio as vol
+import pytest
+from homeassistant.auth.models import User
+from homeassistant.exceptions import Unauthorized
+
+from custom_components.storage_assistant import websocket, websocket_contents
+from custom_components.storage_assistant.const import DOMAIN, HOUSEHOLD_SCANS
+from custom_components.storage_assistant.inventory import Inventory
+from custom_components.storage_assistant.manager import Manager
+
+
+def test_reader_does_not_accept_queries_or_edits():
+    request = {"id": 1, "type": DOMAIN + "/contents", "location": "b" * 32}
+    for fields in (
+        {"location": ""},
+        {"location": "all"},
+        {"location": "b" * 32 + "\n"},
+        {"location": None},
+        {"action": "save"},
+        {"text": "Find keys"},
+        {"fields": {}},
+    ):
+        with pytest.raises(vol.Invalid):
+            websocket_contents._ws_schema({**request, **fields})
+
+
+@pytest.mark.asyncio
+async def test_household_read_only_labels():
+    manager = Manager(AsyncMock(), None)
+    hass = SimpleNamespace(data={DOMAIN: manager})
+    await manager.sync_areas({"o": ("Office", ["Study"]), "h": ("Hall", [])})
+    for command in (
+        "Store 25 resistors in Parts Rack D2 in Office",
+        "Also store 17 resistors in Parts Rack A2 in Office",
+        "Store keys in Hall",
+        "Take keys to Parts Rack D2 in Office",
+        "Store leads in Pouch in Parts Rack D2 in Office",
+        "Store notebook in Office",
+    ):
+        await manager.command(command, "speaker")
+    inv = Inventory(manager.data)
+    label = inv.resolve("Parts Rack D2")
+    inv.places[label].update(compartment_label="Drawer", photo="private")
+    inv.item("keys").update(aliases=["secret"], photo="private")
+    before = deepcopy(manager.data)
+    request = websocket_contents._ws_schema(
+        {"id": 1, "type": DOMAIN + "/contents", "location": label}
+    )
+    member = User("Member", Mock(), is_active=True)
+    connection = Mock(user=member)
+    with pytest.raises(Unauthorized):
+        websocket_contents(hass, connection, request)
+    manager.options = {HOUSEHOLD_SCANS: True}
+    for user in (None, User("Inactive", Mock())):
+        with pytest.raises(Unauthorized):
+            websocket_contents(hass, Mock(user=user), request)
+    websocket_contents(hass, connection, request)
+    connection.send_result.assert_called_once_with(
+        1,
+        {
+            "name": "D2",
+            "compartment_label": "Drawer",
+            "parent": "Office / Parts Rack",
+            "items": [
+                {"name": "keys", "spots": [{"location": "", "qty": None}]},
+                {"name": "leads", "spots": [{"location": "Pouch", "qty": None}]},
+                {"name": "resistors", "spots": [{"location": "", "qty": 25}]},
+            ],
+        },
+    )
+    for action in ("list", "command", "save", "delete", "set_types"):
+        with pytest.raises(Unauthorized):
+            websocket(
+                hass, connection, {"type": DOMAIN + "/panel", "action": action, "id": 2}
+            )
+    websocket_contents(hass, connection, dict(request, location="0" * 32))
+    connection.send_error.assert_called_once_with(
+        1, "not_found", "Location unavailable."
+    )
+    manager.options = {HOUSEHOLD_SCANS: False}
+    with pytest.raises(Unauthorized):
+        websocket_contents(hass, connection, request)
+    assert manager.data == before

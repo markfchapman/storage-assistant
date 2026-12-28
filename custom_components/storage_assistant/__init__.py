@@ -8,13 +8,13 @@ import probatio as vol
 from homeassistant.components import frontend, panel_custom, websocket_api
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.const import Platform
-from homeassistant.core import SupportsResponse
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.core import SupportsResponse, callback
+from homeassistant.exceptions import ServiceValidationError, Unauthorized
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers.storage import Store
 
-from .const import DOMAIN, PANEL, TITLE, VERSION
-from .inventory import Problem
+from .const import DOMAIN, HOUSEHOLD_SCANS, PANEL, TITLE, VERSION
+from .inventory import Inventory, Problem
 from .manager import Manager
 
 ASSETS = "/storage_assistant_assets"
@@ -33,6 +33,7 @@ async def async_setup(hass, config):
         ]
     )
     websocket_api.async_register_command(hass, websocket)
+    websocket_api.async_register_command(hass, websocket_contents)
     return True
 
 
@@ -64,7 +65,8 @@ async def async_setup_entry(hass, entry):
         sidebar_title=TITLE,
         sidebar_icon="mdi:archive-marker-outline",
         module_url=f"{MODULE}?v={VERSION}",
-        require_admin=True,
+        # Keep existing printed URLs. The management command requires admin in both modes.
+        require_admin=manager.options.get(HOUSEHOLD_SCANS) is not True,
     )
     hass.data[DOMAIN] = manager
 
@@ -95,6 +97,39 @@ async def async_unload_entry(hass, entry):
     frontend.async_remove_panel(hass, PANEL)
     hass.data.pop(DOMAIN, None)
     return True
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): DOMAIN + "/contents",
+        vol.Required("location"): vol.All(str, vol.Match(r"^[0-9a-f]{32}\Z")),
+    }
+)
+@callback
+def websocket_contents(hass, connection, msg):
+    """Return a read-only snapshot for one printed location, never the backing store."""
+    user = connection.user
+    manager = hass.data.get(DOMAIN)
+    if (
+        user is None
+        or not user.is_active
+        or (
+            not user.is_admin
+            and (manager is None or manager.options.get(HOUSEHOLD_SCANS) is not True)
+        )
+    ):
+        raise Unauthorized
+    if manager is None:
+        connection.send_error(
+            msg["id"], "not_loaded", "Storage Assistant isn't loaded."
+        )
+        return
+    inv = Inventory(manager.data)
+    location = msg["location"]
+    if location not in inv.places:
+        connection.send_error(msg["id"], "not_found", "Location unavailable.")
+        return
+    connection.send_result(msg["id"], inv.label_contents(location))
 
 
 _FIELDS = {
@@ -154,6 +189,7 @@ async def websocket(hass, connection, msg):
             )
         if action != "list" or msg["revision"] != manager.data["revision"]:
             result["inventory"] = manager.data
+            result["household_scans"] = manager.options.get(HOUSEHOLD_SCANS) is True
         connection.send_result(msg["id"], result)
     except (Problem, KeyError) as err:
         connection.send_error(msg["id"], "invalid_request", str(err))

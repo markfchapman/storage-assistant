@@ -3,9 +3,10 @@
   "config": {
     "step": {
       "user": {
-        "title": "Voice and AI permissions",
-        "description": "Keep your chosen agent as the conversation agent in Assist. Enable Device control in its AI tools. These permissions apply to everyone who can use that agent. Inventory names, locations and counts may go to its provider. Leave write permissions off for read-only access.",
+        "title": "Label sharing and voice permissions",
+        "description": "Label sharing is independent of voice permissions. To use an AI agent in Assist, select the same agent below and enable Device control in its AI tools. Everyone using that agent shares its permissions. Its provider may receive inventory names, locations and counts.",
         "data": {
+          "allow_household_scans": "Allow household label scans",
           "fallback": "Conversation agent",
           "allow_lookup": "Search inventory",
           "allow_add": "Add items",
@@ -15,6 +16,7 @@
           "allow_delete": "Delete items with confirmation"
         },
         "data_description": {
+          "allow_household_scans": "Anyone signed in to this Home Assistant with a label link can read item names and counts there and in nested locations. This applies to existing labels. Managing the inventory in the panel still requires an administrator.",
           "fallback": "Only this agent gets the enabled tools. It also handles other questions if you use Storage Assistant as your main agent.",
           "allow_lookup": "Find items, check the contents of locations and list things to put away.",
           "allow_add": "Record new items and additional batches, including initial counts. Choose Create locations too if you want to use new locations by voice.",
@@ -32,9 +34,10 @@
   "options": {
     "step": {
       "init": {
-        "title": "Voice and AI permissions",
-        "description": "Keep your chosen agent as the conversation agent in Assist. Enable Device control in its AI tools. These permissions apply to everyone who can use that agent. Inventory names, locations and counts may go to its provider. Leave write permissions off for read-only access.",
+        "title": "Label sharing and voice permissions",
+        "description": "Label sharing is independent of voice permissions. To use an AI agent in Assist, select the same agent below and enable Device control in its AI tools. Everyone using that agent shares its permissions. Its provider may receive inventory names, locations and counts.",
         "data": {
+          "allow_household_scans": "Allow household label scans",
           "fallback": "Conversation agent",
           "allow_lookup": "Search inventory",
           "allow_add": "Add items",
@@ -44,6 +47,7 @@
           "allow_delete": "Delete items with confirmation"
         },
         "data_description": {
+          "allow_household_scans": "Anyone signed in to this Home Assistant with a label link can read item names and counts there and in nested locations. This applies to existing labels. Managing the inventory in the panel still requires an administrator.",
           "fallback": "Only this agent gets the enabled tools. It also handles other questions if you use Storage Assistant as your main agent.",
           "allow_lookup": "Find items, check the contents of locations and list things to put away.",
           "allow_add": "Record new items and additional batches, including initial counts. Choose Create locations too if you want to use new locations by voice.",

@@ -6,7 +6,7 @@ from homeassistant.components import conversation
 from homeassistant.core import callback
 from homeassistant.helpers import selector
 
-from .const import AI_PERMISSIONS, DOMAIN, TITLE
+from .const import AI_PERMISSIONS, DOMAIN, HOUSEHOLD_SCANS, TITLE
 
 
 def schema(hass, options):
@@ -20,6 +20,9 @@ def schema(hass, options):
     choices.setdefault(selected, selected)
     return vol.Schema(
         {
+            vol.Required(
+                HOUSEHOLD_SCANS, default=options.get(HOUSEHOLD_SCANS, False)
+            ): bool,
             vol.Required("fallback", default=selected): selector.SelectSelector(
                 selector.SelectSelectorConfig(
                     options=[{"value": k, "label": v} for k, v in choices.items()],

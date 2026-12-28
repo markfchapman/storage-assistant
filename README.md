@@ -4,7 +4,7 @@
 
 Remember where you put things with Home Assistant Assist. Say **“Store resistors in Parts Rack drawer D1”** and later **“Find resistors.”** A single household inventory holds locations, quantities, photos and recent changes on your Home Assistant server.
 
-**Version 0.7.0** · English · Home Assistant Core 2026.12 or newer · Tested with Core 2026.12.3
+**Version 0.8.0** · English · Home Assistant Core 2026.12 or newer · Tested with Core 2026.12.3
 
 ![Storage Assistant in dark mode showing rooms and storage locations](docs/inventory.png)
 
@@ -55,7 +55,7 @@ Say **“Storage Assistant status”** to check the connection and assigned room
 
 ## Manual installation
 
-Download the installation ZIP named `storage-assistant-0.7.0.zip` from the [release page](https://github.com/markfchapman/storage-assistant/releases/latest) and extract it into your Home Assistant configuration directory. Check that `/config/custom_components/storage_assistant/manifest.json` exists. Restart Home Assistant and follow the setup steps above. Back up your configuration before replacing an existing installation.
+Download the installation ZIP named `storage-assistant-0.8.0.zip` from the [release page](https://github.com/markfchapman/storage-assistant/releases/latest) and extract it into your Home Assistant configuration directory. Check that `/config/custom_components/storage_assistant/manifest.json` exists. Restart Home Assistant and follow the setup steps above. Back up your configuration before replacing an existing installation.
 
 ## Rooms and locations
 
@@ -126,11 +126,39 @@ Turn on **Include QR codes** if you want a phone scan to open current contents. 
 - **Phone browser** uses your current Home Assistant address by default. Enter an address your phone can reach, such as `http://homeassistant.local:8123` on your home network or your existing remote access address. Use just the server address and port. A browser code depends on that address staying usable.
 - **Home Assistant app** uses a [Companion app navigation link](https://companion.home-assistant.io/docs/integrations/url-handler/). This requires the app and a scanner that opens `homeassistant://` links. If your camera only recognises web links, choose **Phone browser**.
 
-Your phone must have access to the same Home Assistant instance and be signed in as an administrator. The browser generates the QR code locally. It contains the destination and the permanent location ID. Anyone who scans a web code can read the server address. The code contains no login token, item names, quantities or photos.
+Your phone must be signed in to the same Home Assistant instance. By default, only administrators can open label links. To share with regular accounts, follow the steps below.
+
+The browser generates the QR code locally. It contains the destination and the permanent location ID. Anyone who scans a web code can read the server address. The code contains no login token, item names, quantities or photos.
 
 The contents page includes nested locations. If you have several batches of one item, only the batches currently in the scanned location appear. Changing the contents, moving a unit or renaming it preserves the link. Deleting and recreating a compartment gives it a new ID, so print a new label for it.
 
 ![Example phone scan showing only the stock in one drawer and its nested pouch](docs/label-scan.png)
+
+### Share labels with the household
+
+1. As an administrator, go to **Settings → Devices & services → Storage Assistant** and select the configuration cog.
+2. Enable **Allow household label scans** and save. This option starts off, including after an upgrade. Your AI permissions stay the same.
+3. Have household members sign in on their phones with their own Home Assistant accounts and scan a label. Existing printed labels work without reprinting.
+
+Anyone signed in to this Home Assistant instance who has a label link can read the names and quantities currently there. A copied link works like a scan. Room and unit labels include all nested contents, so share individual compartment labels when that is all you intend to show.
+
+The household view offers refresh and shows no photos, aliases, other batches, usual homes, history, inventory browser, edits or export. Opening the sidebar without a link prompts the user to scan a label. To stop sharing, turn off **Allow household label scans**. This blocks further requests. It cannot recall information someone has already seen.
+
+![A household member viewing the contents of drawer D2 on a phone](docs/household-scan.png)
+
+### Filter by location source
+
+In the administrator panel, use **All sources** on the **Items** or **Locations** tab. Combine it with search or choose a room to narrow the results.
+
+| Source | Locations | Items |
+| --- | --- | --- |
+| All sources | The usual hierarchy of rooms, units and compartments. | All current locations. |
+| Created locations | Storage units and standalone locations created in Storage Assistant. Each unit shows its room. Open it or search to find nested compartments. | Batches stored in those locations, including drawers inside a room. |
+| Home Assistant rooms | Rooms currently linked to Home Assistant areas. | Batches stored directly in a room. |
+
+If 13 cables are directly in the office and 7 are in a drawer, the room filter shows 13 and the created filter shows 7. Filtering leaves the saved records unchanged.
+
+![Created locations with the room shown below each unit](docs/location-filter.png)
 
 ## Talking to Storage Assistant
 
@@ -214,12 +242,12 @@ Photos are optional. The browser makes a small JPEG locally and the inventory st
 - The custom agent recognises English storage phrases and controls changes directly. It sends unrelated requests to the conversation agent chosen during setup. This integration has no separate API key or online service.
 - The [OpenAI conversation agent](https://www.home-assistant.io/integrations/openai_conversation/) and other compatible Assist agents can use the tools enabled for the selected agent. The provider may receive item names, locations, counts and results of changes, including when search is off. The tools never return photos.
 - Cloud speech services process speech as configured in Assist. An external agent can receive conversational context including earlier turns. Use local speech and a local fallback for a fully local setup.
-- The household shares one inventory. Anyone who can use the selected AI agent can use its enabled tools. These permissions apply only to the AI tools. The local Storage Assistant agent and command action retain full inventory access. The management panel, photos and export require an administrator. Avoid storing secrets.
+- The household shares one inventory. Anyone who can use the selected AI agent can use its enabled tools. These permissions apply only to the AI tools. The local Storage Assistant agent and command action retain full inventory access. The management panel, photos and export require an administrator. The optional read-only label viewer has its own permission. Avoid storing secrets.
 - For automations, call the response-returning action `storage_assistant.command` with `text` and an optional `session` name. The response has `speech` and `continue_conversation`. Reuse the session for follow-up replies.
 
 ## Development
 
-Use Python 3.14.2 or newer in the 3.14 series, with an isolated environment. Install `requirements-test.txt` and run `python -m pytest -q`, `ruff check custom_components tests tools`, `node --check custom_components/storage_assistant/panel.js` and `node --test tests/test_labels.mjs` with Node.js 24. The boot test uses a temporary Home Assistant configuration with the HTTP listener disabled. It covers the configuration flow, agent, inventory persistence, tool discovery and reload. The tests exercise transcribed sentences without a microphone, cloud API or speaker. Run `python tools/package.py` to create the local installation and source archives.
+Use Python 3.14.2 or newer in the 3.14 series, with an isolated environment. Install `requirements-test.txt` and run `python -m pytest -q`, `ruff check custom_components tests tools`, `node --check custom_components/storage_assistant/panel.js` and `node --test tests/test_labels.mjs tests/test_panel.mjs` with Node.js 24. The boot test uses a temporary Home Assistant configuration with the HTTP listener disabled. It covers the configuration flow, agent, inventory persistence, tool discovery and reload. The tests exercise transcribed sentences without a microphone, cloud API or speaker. Run `python tools/package.py` to create the local installation and source archives.
 
 ## Licence
 

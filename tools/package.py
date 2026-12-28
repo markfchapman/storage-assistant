@@ -17,10 +17,13 @@ SOURCE = (
     "docs/quick-setup.png",
     "docs/labels.png",
     "docs/label-scan.png",
+    "docs/household-scan.png",
+    "docs/location-filter.png",
     "hacs.json",
     "pyproject.toml",
     "requirements-test.txt",
     "tests/test_labels.mjs",
+    "tests/test_panel.mjs",
     "tools/package.py",
 )
 

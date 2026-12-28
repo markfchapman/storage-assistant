@@ -276,15 +276,76 @@ main.scanned :is(.hero,nav,.bar,footer){display:none}
 .scan-title h1{margin:5px 0 16px}
 .scan-title .row{gap:8px;flex-wrap:wrap}
 .scan-title button{font-size:14px}
+.read-only{display:flex;align-items:center;gap:7px;color:var(--accent-ink);font-size:14px;font-weight:600}
+div.record:hover{background:transparent}
+#source{max-width:205px}
+@media(max-width:780px){
+  #tools:has(#source){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  #tools:has(#source) :is(#scope,#source){min-width:0;max-width:100%;width:100%;grid-column:auto;padding:10px 6px;font-size:14px}
+  #tools:has(#source):not(:has(#quick)) #create,#tools:has(#source):not(:has(#scope)) #source{grid-column:1/-1}
+}
+@media(max-width:420px){
+  #tools:has(#source){grid-template-columns:minmax(0,1.14fr) minmax(0,1fr)}
+  #tools:has(#source) :is(#scope,#source){font-size:13px}
+}
+@media(max-width:350px){
+  #tools:has(#source) :is(#scope,#source){grid-column:1/-1}
+}
 `;
 
 class StoragePanel extends HTMLElement {
   constructor(){
     super();
     this.root=this.attachShadow({mode:"open"});
-    this.tab="items";
-    this.scope="";
-    this.query="";
+    this.session=0;
+  }
+
+  initReader(){
+    this.root.innerHTML=`<style>${styles}</style>
+      <header><button id="menu" title="Menu">${glyph("menu")}</button>${brand} Storage Assistant
+        <div class="actions"><button id="refresh" title="Refresh">${glyph("refresh")}</button></div></header>
+      <main class="scanned"><section id="list" aria-live="polite"></section></main>
+      <div role="status" id="notice"></div>`;
+    this.$("#menu").onclick=()=>this.dispatchEvent(new CustomEvent("hass-toggle-menu",{bubbles:true,composed:true}));
+    this.$("#refresh").onclick=()=>this.load(true);
+  }
+
+  async loadLabel(manual){
+    const list=this.$("#list"),location=this.scanId;
+    const message=(title,detail)=>`<div class="empty">${this.thumbnail({},"qrcode-scan")}<h2>${title}</h2><p>${detail}</p></div>`;
+    const missing=message("Location unavailable","This label is invalid or the location has been removed.");
+    if(!location||location==="missing"){
+      list.innerHTML=location?missing:message("Scan a storage label","Use your phone’s camera to scan a QR code on a compartment and see what’s inside.");
+      return;
+    }
+    if(this.reading)return;
+    const request=this.reading={};
+    if(!list.children.length)list.innerHTML=message("Loading contents…","");
+    try{
+      const result=await this.ha.callWS({type:"storage_assistant/contents",location});
+      if(this.reading!==request)return;
+      const rows=result.items.map(item=>{
+        const detail=item.spots.map(s=>[s.location,s.qty==null?"":"× "+s.qty].filter(Boolean).join(" ")).join(" · ");
+        return `<div class="record place"><span class="title">${this.thumbnail({},"package-variant-closed")}${esc(item.name)}</span>
+          <span class="detail">${esc(detail)}</span></div>`;
+      });
+      list.innerHTML=`<section class="scan-title">
+        <span>${esc(result.parent||"Home")}</span><h1>${esc(placeTitle(result))}</h1>
+        <div class="read-only">${glyph("eye-outline")}Read only</div></section>
+        <div class="group">Contents · ${rows.length} item${rows.length===1?"":"s"}</div>
+        ${rows.join("")||'<div class="empty">Nothing stored here yet.</div>'}`;
+      if(manual)this.notify("Contents refreshed");
+    }catch(err){
+      if(this.reading!==request)return;
+      list.innerHTML=err.code==="not_found"?missing:err.code==="unauthorized"?
+        message("Sharing is turned off","Ask your Home Assistant administrator to enable household label scans."):
+        message("Unable to load contents","Check your connection and tap Refresh.");
+    }finally{
+      if(this.reading===request)this.reading=null;
+    }
+  }
+
+  initAdmin(){
     this.root.innerHTML=`<style>${styles}</style>
       <header><button id="menu" title="Menu">${glyph("menu")}</button>${brand} Storage Assistant
       <div class="actions"><button id="guide" title="Voice guide">${glyph("help-circle-outline")}</button><button id="refresh" title="Refresh">${glyph("refresh")}</button>
@@ -344,12 +405,28 @@ class StoragePanel extends HTMLElement {
 
   $(query){return this.root.querySelector(query)}
   set hass(value){
+    const admin=value.user?.is_admin===true;
+    const changed=this.admin!==admin || this.ha?.user?.id!==value.user?.id;
     this.ha=value;
+    if(changed){
+      // Never keep another user's data or accept their outstanding responses.
+      this.session++;
+      this.admin=admin;
+      this.loading=false;
+      this.reading=null;
+      this.data=null;
+      this.paths=[];
+      this.tab="items";
+      this.scope=this.scanId||"";
+      this.query="";
+      this.source="";
+      if(admin)this.initAdmin();else this.initReader();
+    }
     // Native controls should follow the HA profile, even when the OS differs.
     const dark=value.themes?.darkMode;
     const mode=dark==null?"auto":dark?"dark":"light";
     if(this.dataset.mode!==mode)this.dataset.mode=mode;
-    if(this.isConnected && !this.data)this.load();
+    if(this.isConnected && (changed||(admin&&!this.data)))this.load();
   }
   set route(value){
     if(value?.path!=null)this.setTarget(value.path);
@@ -357,9 +434,9 @@ class StoragePanel extends HTMLElement {
   connectedCallback(){
     if(window.location.pathname.startsWith("/storage-assistant/"))this.setTarget(window.location.pathname);
     if(this.ha)this.load();
-    this.poll=setInterval(()=>{if(!document.hidden && !this.$("dialog").open)this.load()},15000);
+    this.poll=setInterval(()=>{if(!document.hidden && !this.$("dialog")?.open)this.load()},15000);
   }
-  disconnectedCallback(){clearInterval(this.poll);clearTimeout(this.noticeTimer)}
+  disconnectedCallback(){clearInterval(this.poll);clearTimeout(this.noticeTimer);this.reading=null}
   notify(text){
     const n=this.$("#notice");
     n.textContent=text;n.className="show";
@@ -367,14 +444,20 @@ class StoragePanel extends HTMLElement {
     this.noticeTimer=setTimeout(()=>n.className="",4000);
   }
   async request(action, fields={}){
+    if(!this.admin)throw Error("Administrator access required.");
+    const session=this.session;
     const res=await this.ha.callWS({type:"storage_assistant/panel",action,revision:this.data?.revision??-1,...fields});
+    if(session!==this.session)throw Error("The signed-in user changed.");
     if(res.inventory && (!this.data || res.inventory.revision>=this.data.revision)){
+      this.householdScans=res.household_scans===true;
       this.data=res.inventory;this.draw();
     }
     return res;
   }
   async load(manual=false){
-    if(this.loading||!this.ha)return;
+    if(!this.ha)return;
+    if(!this.admin)return this.loadLabel(manual);
+    if(this.loading)return;
     this.loading=true;
     try{await this.request("list");if(manual)this.notify("Inventory refreshed")}
     catch(e){this.notify(e.message || "Could not load Storage Assistant")}
@@ -394,6 +477,7 @@ class StoragePanel extends HTMLElement {
     finally{input.disabled=false;input.focus()}
   }
   changeTab(tab,scope=""){
+    if(tab!==this.tab||(scope&&this.source==="ha"))this.source="";
     if(this.scanId){
       this.scanId="";
       if(location.pathname.startsWith("/storage-assistant/contents/")){
@@ -415,6 +499,10 @@ class StoragePanel extends HTMLElement {
   contains(id,parent){
     while(id && id!==parent)id=this.data.places[id].parent;
     return id===parent;
+  }
+  matchesSource(id){
+    const room=!!this.data.places[id]?.area_id;
+    return !this.source||(this.source==="ha"?room:!room);
   }
   options(selected,exclude=null){
     return this.paths.filter(([id])=>!exclude||!this.contains(id,exclude)).map(([id,path])=>
@@ -442,11 +530,25 @@ class StoragePanel extends HTMLElement {
     const roomChoices=this.paths.filter(([id])=>places[id].area_id).map(([id,title])=>
       `<option value="${esc(id)}">${esc(title)}</option>`).join("");
     this.$("#tools").innerHTML=this.tab==="history"?"":`
+      <select id="source" aria-label="Location source">
+        <option value="">All sources</option><option value="created">Created locations</option>
+        <option value="ha">Home Assistant rooms</option>
+      </select>
       ${isItem?`<select id="scope" aria-label="Filter by location"><option value="">All locations</option>
-      <option value="away">To put away</option>${this.options(this.scope)}</select>`:
+      <option value="away">To put away</option>${this.source==="ha"?roomChoices:this.options(this.scope)}</select>`:
         rooms.length?`<select id="scope" aria-label="Go to room"><option value="">All rooms</option>${roomChoices}</select>`:""}
       <button id="create" class="${isItem?"primary":"secondary"}">${glyph("plus")}Add ${isItem?"item":this.scope?"sublocation":"location"}</button>
       ${isItem?"":`<button id="quick" class="primary">${glyph("view-grid-plus-outline")}Quick setup</button>`}`;
+    if(this.$("#source")){
+      this.$("#source").value=this.source;
+      this.$("#source").onchange=e=>{
+        this.source=e.target.value;
+        if(this.source==="ha"&&(this.tab==="places"||
+            (this.scope!=="away"&&!this.matchesSource(this.scope))))this.scope="";
+        this.draw();
+        this.$("#source").focus();
+      };
+    }
     if(this.$("#quick"))this.$("#quick").onclick=()=>this.quickSetup();
     if(this.$("#create"))this.$("#create").onclick=()=>this.editor(this.tab,null,this.scope);
     if(this.$("#scope")){
@@ -499,7 +601,7 @@ class StoragePanel extends HTMLElement {
           if(!contents.has(p))contents.set(p,new Set());
           contents.get(p).add(item.name);
         }
-        if(search?(!here||this.contains(spot.at,here)):spot.at===here)visible.push(spot);
+        if(this.matchesSource(spot.at)&&(search?(!here||this.contains(spot.at,here)):spot.at===here))visible.push(spot);
       }
       if(!visible.length||!match([item.name,...item.aliases]))continue;
       const detail=visible.map(s=>[search?this.path(s.at):"",s.qty==null?"":"× "+s.qty].filter(Boolean).join(" ")).join(" · ");
@@ -507,11 +609,19 @@ class StoragePanel extends HTMLElement {
         <span class="title">${this.thumbnail(item,"package-variant-closed")}${esc(item.name)}</span>
         <span class="detail">${esc(detail)}</span>${glyph("chevron-right")}</button>`);
     }
-    const ids=search?this.paths.filter(([id,path])=>id!==here && (!here||this.contains(id,here)) &&
-      match([path,...places[id].aliases,...(places[id].area_aliases||[])])).map(([id])=>id):(children.get(here)||[]);
+    // Promote units in HA rooms to the root of the created view. Keep their own hierarchy.
+    const promoted=!here&&this.source==="created";
+    let ids;
+    if(search){
+      ids=this.paths.filter(([id,path])=>id!==here&&(!here||this.contains(id,here))&&this.matchesSource(id)&&
+        match([path,...places[id].aliases,...(places[id].area_aliases||[])])).map(([id])=>id);
+    }else if(promoted){
+      ids=this.paths.map(([id])=>id).filter(id=>!places[id].area_id&&
+        (!places[id].parent||places[places[id].parent].area_id));
+    }else ids=(children.get(here)||[]).filter(id=>this.matchesSource(id));
     const row=id=>{
       const p=places[id], count=contents.get(id)?.size||0, sub=children.get(id)?.length||0;
-      const preview=search?this.path(p.parent):(children.get(id)||[]).slice(0,3).map(k=>places[k].name).join(" · ")+(sub>3?" …":"");
+      const preview=(search||promoted)?this.path(p.parent):(children.get(id)||[]).slice(0,3).map(k=>places[k].name).join(" · ")+(sub>3?" …":"");
       const label=[sub?number(sub,"location"):"",count?number(count,"item"):sub?"":"Empty"].filter(Boolean).join(" · ");
       return open(id,`<span class="title">${this.thumbnail(p,p.area_id?"home-outline":"archive-outline")}
         <span>${esc(placeTitle(p))}${preview?`<span class="sub">${esc(preview)}</span>`:""}</span></span>
@@ -520,7 +630,7 @@ class StoragePanel extends HTMLElement {
     if(!here&&!search){
       const rooms=ids.filter(id=>places[id].area_id), other=ids.filter(id=>!places[id].area_id);
       if(rooms.length)html+=group("Home Assistant rooms")+rooms.map(row).join("");
-      if(other.length)html+=group(rooms.length?"Other locations":"Locations")+other.map(row).join("");
+      if(other.length)html+=group(promoted?"Created locations":rooms.length?"Other locations":"Locations")+other.map(row).join("");
     }else{
       const layout=!search && gridLayout(places,here,ids);
       const drawn=new Set();
@@ -545,14 +655,17 @@ class StoragePanel extends HTMLElement {
     }
     if(direct.length)html+=group(search?"Matching items":"Stored here")+direct.join("");
     if(!ids.length&&!direct.length){
-      html+=search?`<div class="empty"><h2>No matches</h2><p>Try another name or choose a different room.</p></div>`:
+      html+=search?`<div class="empty"><h2>No matches</h2><p>Try another name or location source.</p></div>`:
+        this.source&&!here?`<div class="empty"><h2>${promoted?"No created locations":"No Home Assistant rooms"}</h2><p>${promoted?"Use Quick setup to add your first storage unit.":"Rooms appear here when you add areas in Home Assistant."}</p></div>`:
+        this.source&&places[here].area_id?`<div class="empty"><h2>No created locations here</h2><p>Choose All sources to see items stored directly in this room.</p></div>`:
         `<div class="empty">${this.thumbnail({},"archive-outline")}<h2>${here?"Nothing stored here yet":"Add a location"}</h2>
         <p>${here?"Add an item here, or create a location inside "+esc(places[here].name)+".":"Home Assistant rooms appear here automatically."}</p>
         <button class="secondary" data-create="${here?"items":"places"}">${glyph("plus")}${here?"Add item here":"Add location"}</button></div>`;
     }
     this.$("#list").innerHTML=html;
     const total=search?direct.length:here?contents.get(here)?.size||0:Object.keys(items).length;
-    this.$("#size").textContent=[number(ids.length,"location"),number(total,"item")+(search?"":" in total")].join(" · ");
+    this.$("#size").textContent=number(ids.length,"location")+
+      (this.source&&!search?"":" · "+number(total,"item")+(search?"":" in total"));
   }
 
   drawList(){
@@ -566,15 +679,18 @@ class StoragePanel extends HTMLElement {
       head=heading(["Item","Current location","Usual home"]);
       const lines=(spots,render)=>`<span class="cell">${spots.map(p=>`<span>${render(p)}</span>`).join("")}</span>`;
       for(const [id,i] of Object.entries(items).sort((a,b)=>a[1].name.localeCompare(b[1].name))){
-        const away=i.spots.some(p=>p.at!==p.home);
-        if(this.scope==="away"?!away:this.scope && !i.spots.some(p=>this.contains(p.at,this.scope)))continue;
-        if(!search([i.name,...i.aliases,...i.spots.flatMap(p=>[this.path(p.at),this.path(p.home)])].join(" ")))continue;
-        const count=i.spots.length;
+        const matches=i.spots.filter(s=>this.matchesSource(s.at)&&
+          (this.scope==="away"?s.at!==s.home:!this.scope||this.contains(s.at,this.scope)));
+        if(!matches.length)continue;
+        const spots=this.source?matches:i.spots;
+        const away=spots.some(p=>p.at!==p.home);
+        if(!search([i.name,...i.aliases,...spots.flatMap(p=>[this.path(p.at),this.path(p.home)])].join(" ")))continue;
+        const count=spots.length;
         rows.push(`<button class="record" data-id="${esc(id)}">
           <span class="title">${this.thumbnail(i,"package-variant-closed",away)}
           <span>${esc(i.name)}${count>1?`<span class="sub">${count} locations</span>`:""}</span></span>
-          ${lines(i.spots,p=>esc(this.path(p.at))+(p.qty!==null?` <b>× ${esc(p.qty)}</b>`:""))}
-          ${lines(i.spots,p=>p.at===p.home?`<small>At home</small>`:`<span class="flag">${esc(this.path(p.home))}</span>`)}
+          ${lines(spots,p=>esc(this.path(p.at))+(p.qty!==null?` <b>× ${esc(p.qty)}</b>`:""))}
+          ${lines(spots,p=>p.at===p.home?`<small>At home</small>`:`<span class="flag">${esc(this.path(p.home))}</span>`)}
           ${glyph("chevron-right")}</button>`);
       }
     }else{
@@ -582,7 +698,8 @@ class StoragePanel extends HTMLElement {
         <div>${esc(e.text)}<span class="sub">${esc(new Date(e.at).toLocaleString())}</span></div></div>`);
     }
     let empty=`<h2>No matches</h2><p>Try a different search or location.</p>`;
-    if(!this.query && !this.scope){
+    if(this.source&&!this.query)empty=`<h2>No items here</h2><p>Try a different location or source.</p>`;
+    else if(!this.query && !this.scope){
       if(this.tab==="history")empty=`<h2>No changes yet</h2><p>Your most recent 200 changes will appear here.</p>`;
       else empty=`<h2>Remember your first item</h2>
         <p>Choose a room and set up a storage unit, then add items here or by voice.</p>
@@ -598,8 +715,15 @@ class StoragePanel extends HTMLElement {
     const target=/^\/contents(?:\/|$)/.test(suffix)
       ? /^\/contents\/([0-9a-f]{32})\/?$/.exec(suffix)?.[1]||"missing" : "";
     if(target===(this.scanId||""))return;
-    this.$("dialog").close();
+    this.$("dialog")?.close();
     this.scanId=target;
+    this.source="";
+    this.reading=null;
+    if(!this.admin){
+      this.scrollTop=0;
+      if(this.ha&&this.isConnected){this.$("#list").replaceChildren();this.load()}
+      return;
+    }
     this.scope=target;
     this.tab="items";
     this.$("#q").value=this.query="";
@@ -646,7 +770,7 @@ class StoragePanel extends HTMLElement {
     try{
       const {showLabels}=await import("/storage_assistant_assets/labels.js");
       if(!this.isConnected||here!==this.scope||this.$("dialog").open)return;
-      showLabels(this.$("dialog"),describe(here),[...ordered].map(describe),layout?.columns,esc,glyph);
+      showLabels(this.$("dialog"),describe(here),[...ordered].map(describe),layout?.columns,esc,glyph,this.householdScans);
     }catch(e){this.notify("Could not load label printing. Refresh the page and try again.")}
   }
 

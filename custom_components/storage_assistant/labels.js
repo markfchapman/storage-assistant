@@ -109,7 +109,7 @@ export function sheetDocument(pages,options){
     </style></head><body>${pages.map(page=>`<section>${page}</section>`).join("")}</body></html>`;
 }
 
-export function showLabels(dialog,unit,children,columns,esc,glyph){
+export function showLabels(dialog,unit,children,columns,esc,glyph,shared){
   const form=dialog.querySelector("form");
   const choices=[unit,...children];
   const selected=new Set(children.length?children:[unit]);
@@ -179,7 +179,7 @@ export function showLabels(dialog,unit,children,columns,esc,glyph){
     $(".qr-settings").hidden=!qr.checked;
     $("#base-field").hidden=app;
     $("#qr-help").textContent=(app?"Some cameras only accept web links.":"Use an address your phone can reach.")+
-      " Scan the preview first. Home Assistant administrator access is required.";
+      " Scan the preview first. "+(shared?"Signed-in household members can view contents with this link.":"Admin access only. Turn on Allow household label scans in Storage Assistant settings to share.");
     const pages=Math.ceil(n/sheetLayout(paper.value,size.value).perPage);
     count.textContent=n?`${n} label${n===1?"":"s"} · ${pages} page${pages===1?"":"s"}`:"Select at least one label";
     preview=n?Math.min(preview,n-1):0;

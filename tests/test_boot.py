@@ -183,6 +183,20 @@ async def test_config_flow_and_agent(tmp_path, monkeypatch):
         assert fallback.response.speech
         opt = await hass.config_entries.options.async_init(entry.entry_id)
         assert opt["type"] == "form"
+        for shared in (True, False):
+            if not shared:
+                opt = await hass.config_entries.options.async_init(entry.entry_id)
+            saved = await hass.config_entries.options.async_configure(
+                opt["flow_id"],
+                user_input={**entry.options, "allow_household_scans": shared},
+            )
+            assert saved["type"] == "create_entry", saved
+            await hass.async_block_till_done()
+            assert (
+                hass.data[frontend.DATA_PANELS]["storage-assistant"].require_admin
+                is not shared
+            )
+            assert entry.runtime_data.options["allow_household_scans"] is shared
         # Check the tool platform is discovered by Home Assistant, not just importable.
         manager = entry.runtime_data
         old = manager.options
