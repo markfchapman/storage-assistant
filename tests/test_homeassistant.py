@@ -98,6 +98,20 @@ async def test_agent(tmp_path, monkeypatch):
         fallback = AsyncMock(return_value=result)
         monkeypatch.setattr(conversation, "async_get_agent", lambda *a: object())
         monkeypatch.setattr(conversation, "async_converse", fallback)
+        status = await speak("Storage Assistant status")
+        assert "ready to store" in status.response.speech["plain"]["speech"]
+        start = await speak("Can you add an item?")
+        assert start.continue_conversation
+        name = await speak("My spare keys", start.conversation_id)
+        assert name.continue_conversation
+        stored = await speak("In the hall drawer", name.conversation_id)
+        assert (
+            "Stored spare keys in hall drawer"
+            in stored.response.speech["plain"]["speech"]
+        )
+        assert not stored.continue_conversation
+        await speak("Undo that", stored.conversation_id)
+        fallback.assert_not_awaited()
         await speak("What's the weather?")
         assert fallback.await_args.kwargs["agent_id"] == options["fallback"]
         assert fallback.await_args.kwargs["satellite_id"] == "assist_satellite.kitchen"

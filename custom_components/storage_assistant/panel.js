@@ -491,6 +491,7 @@ class StoragePanel extends HTMLElement {
   guide(){
     const form=this.$("#form");
     const phrases=[
+      ["Add an item","I’ll ask what to store and where it goes."],
       ["Create a grid called Parts Rack four wide and four deep","Create a shelving unit with 16 compartments, A1 to D4."],
       ["Store resistors in Parts Rack D1","Assist uses the speaker’s assigned room. Include the room when using this panel."],
       ["Store resistors in drawer D2","Say “move” to change the home or “add” to keep both."],
@@ -502,7 +503,7 @@ class StoragePanel extends HTMLElement {
       ["Undo that","Reverse your most recent change within four minutes."]
     ];
     form.innerHTML=`<div class="top"><h2>Voice guide</h2><button type="button" class="icon" id="close" title="Close">${glyph("close")}</button></div>
-    <p>Select Storage Assistant as your Assist conversation agent. Speak a phrase or choose one below to try it in the command box.</p>
+    <p>Under <strong>Settings → Voice assistants</strong>, choose <strong>Storage Assistant</strong> as the conversation agent for your speaker. Select OpenAI Conversation or your usual agent for other requests in the integration settings. Say “Storage Assistant status” on the speaker to check the connection and room. The command box below bypasses the speaker.</p>
     ${phrases.map(([text,hint])=>`<button type="button" class="record" style="grid-template-columns:1fr auto;padding:13px 0" data-phrase="${esc(text)}"><span><strong>${esc(text)}</strong><span class="sub">${esc(hint)}</span></span>${glyph("arrow-top-right")}</button>`).join("")}`;
     this.$("#close").onclick=()=>this.$("dialog").close();
     form.querySelectorAll("[data-phrase]").forEach(b=>b.onclick=()=>{

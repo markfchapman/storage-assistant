@@ -4,7 +4,7 @@
 
 Remember where you put things with Home Assistant Assist. Say **“Store resistors in Parts Rack drawer D1”** and later **“Find resistors.”** A single household inventory holds locations, quantities, photos and recent changes on your Home Assistant server.
 
-**Version 0.4.0** · English · Home Assistant Core 2026.12 or newer · Tested with Core 2026.12.3
+**Version 0.4.1** · English · Home Assistant Core 2026.12 or newer · Tested with Core 2026.12.3
 
 ![Storage Assistant in dark mode showing rooms and storage locations](docs/inventory.png)
 
@@ -30,9 +30,24 @@ Already installed? Open **Marketplace → Installed → Storage Assistant**. Sel
 
 If Home Assistant handles a phrase before it reaches Storage Assistant, check your sentence automations and the **Prefer handling commands locally** setting. [Sentence triggers take precedence](https://www.home-assistant.io/triggers/conversation/). The sidebar command box sends a sentence directly to the inventory and never invokes the fallback agent.
 
+### Check the voice connection
+
+Say **“Storage Assistant status”** to the speaker. Storage Assistant should say it is ready to store and find items and tell you the assigned room, if available. This check leaves the inventory unchanged. Running it in the sidebar tests the local integration only.
+
+If you hear that the assistant can only look up locations, check these two settings.
+
+| Setting | Choose |
+| --- | --- |
+| **Settings → Voice assistants** → assistant used by your speaker → **Conversation agent** | **Storage Assistant** |
+| **Settings → Devices & services → Storage Assistant** → configuration options → **Agent for other requests** | Your usual agent, such as **OpenAI Conversation** |
+
+The optional AI search tool is read-only. Leave it off if you only want Storage Assistant to handle inventory. Your wake word, speech recognition and voice can stay the same.
+
+Try **“Add an item”**. Answer with the item name, then the location. You can also say **“Can you store resistors in Parts Rack D1?”** in one sentence. If the speaker still hands the request to another agent, use **Settings → Voice assistants → ⋮ → Debug** next to that assistant and [check the transcript and agent for the latest run](https://www.home-assistant.io/voice_control/troubleshooting/).
+
 ## Manual installation
 
-Download the installation ZIP named `storage-assistant-0.4.0.zip` from the [release page](https://github.com/markfchapman/storage-assistant/releases/latest) and extract it into your Home Assistant configuration directory. Check that `/config/custom_components/storage_assistant/manifest.json` exists. Restart Home Assistant and follow the setup steps above. Back up your configuration before replacing an existing installation.
+Download the installation ZIP named `storage-assistant-0.4.1.zip` from the [release page](https://github.com/markfchapman/storage-assistant/releases/latest) and extract it into your Home Assistant configuration directory. Check that `/config/custom_components/storage_assistant/manifest.json` exists. Restart Home Assistant and follow the setup steps above. Back up your configuration before replacing an existing installation.
 
 ## Rooms and locations
 

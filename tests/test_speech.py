@@ -210,6 +210,11 @@ async def test_failed_save_does_not_publish(say, manager):
     [
         "turn off the lights",
         "add eggs to my shopping list",
+        "Could you add apples to my shopping list?",
+        "Please add an item to my shopping list",
+        "Can you add two to three?",
+        "Can you add 5 minutes to the timer?",
+        "Can you add a meeting to the calendar tomorrow?",
         "what's on TV",
         "take a photo",
         "put on some music",
@@ -481,3 +486,54 @@ async def test_new_grid_in_another_room_and_no_speaker(manager, say):
         "Workshop" in (await manager.command("Find cotton", "voice", area_id="h")).text
     )
     assert "Hall" in (await manager.command("Find silk", "voice", area_id="w")).text
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Can you store resistors in Parts Rack D1?",
+        "Hey Nabu, please store resistors in Parts Rack D1.",
+        "Could you please add resistors to Parts Rack D1?",
+        "Add an item called resistors in Parts Rack D1",
+        "Please add a new item named resistors to my inventory in Parts Rack D1",
+        "Ask Storage Assistant to store resistors in Parts Rack D1",
+        "Storage Assistant, please store resistors in Parts Rack D1",
+        "I want to record an item called resistors in Parts Rack D1",
+    ],
+)
+async def test_natural_storage_requests(text, manager):
+    await manager.sync_areas({"o": ("Office", [])})
+    result = await manager.command(text, "speaker", area="Office", area_id="o")
+    assert result.text == "Stored resistors in Office, Parts Rack, D1."
+    assert len(manager.data["items"]) == 1
+
+
+async def test_add_item_prompts(manager, say):
+    assert (await say("I'd like to add an item to my inventory")).follow_up
+    assert (await say("It's called a tape measure")).follow_up
+    assert not manager.data["items"]
+    assert "drawer D1" in (await say("In drawer D1")).text
+    assert "drawer D1" in (await say("Find tape measure")).text
+    assert (await say("Add an item to the garage")).follow_up
+    assert "garage" in (await say("spare fuses")).text
+    assert (await say("Store an item")).follow_up
+    assert "spanners" in (await say("3 spanners in the workshop")).text
+    assert "3 spanners" in (await say("find spanners")).text
+    assert (await say("Add an item")).follow_up
+    assert (await say("cancel")).text == "Cancelled. Nothing changed."
+    assert len(manager.data["items"]) == 3
+
+
+async def test_routing_diagnostic_and_here(manager):
+    await manager.sync_areas({"o": ("Office", [])})
+
+    async def speak(text):
+        return await manager.command(text, "speaker", area="Office", area_id="o")
+
+    before = deepcopy(manager.data)
+    assert "Office" in (await speak("Storage Assistant status")).text
+    assert manager.data == before
+    assert (await speak("Add an item")).follow_up
+    assert (await speak("spare badges")).follow_up
+    assert "Office" in (await speak("here")).text
+    assert "Office" in (await speak("Find spare badges")).text

@@ -55,6 +55,49 @@ def match(pattern, text):
     return re.fullmatch(pattern, text, re.IGNORECASE)
 
 
+def command_text(raw):
+    """Strip common speech prefixes without turning general questions into actions."""
+    text = re.sub(r"^(?:ok|okay|hey) nabu[, ]+", "", clean(raw), flags=re.I)
+    text = re.sub(r"^please[, ]+", "", text, flags=re.I)
+    text = re.sub(
+        r"^(?:(?:ask|tell) storage assistant to |storage assistant[, ]+)"
+        r"(?:please[, ]+)?(?=(?:also )?(?:store|add|find|locate|record|save)\b)",
+        "",
+        text,
+        flags=re.I,
+    )
+    text = re.sub(r"[, ]+please$", "", text, flags=re.I)
+    return re.sub(
+        r"^(?:(?:can|could|would|will) you|i(?:'d| would) like to|i want to)[, ]+"
+        r"(?:please[, ]+)?(?=(?:also )?(?:store|add|find|locate|record|save)\b)",
+        "",
+        text,
+        flags=re.I,
+    )
+
+
+def item_request(text):
+    """Recognise requests that explicitly mention an inventory or an item."""
+    m = match(r"(also )?(?:add|store|record|save) (.+)", text)
+    if not m:
+        return None
+    body = re.sub(
+        r" (?:to|in|into) (?:(?:my|our|the) )?(?:household )?inventory(?=$|[, ]+(?:in|at|on|inside) )",
+        "",
+        m[2],
+        flags=re.I,
+    )
+    item = match(
+        r"(?:(?:a|an|the) )?(?:new )?item(?: (?:called|named))?(?:[, ]+(.+))?",
+        body,
+    )
+    if item:
+        body = item[1] or ""
+    elif body == m[2]:
+        return None
+    return "add" if m[1] else "store", body
+
+
 def split_location(raw, inv):
     """Handle explicit separators first, then known cabinets and labelled cells."""
     if m := match(r"(.+?)(?:, *| (?:in(?:to)?|inside|at|on|to) )(.+)", raw):
@@ -104,17 +147,19 @@ class Dialogue:
 
     def turn(self, raw):
         s = self.s
-        text = re.sub(
-            r"^(?:please |(?:ok|okay|hey) nabu[, ]+)",
-            "",
-            clean(raw),
-            flags=re.IGNORECASE,
-        )
-        text = re.sub(r"[, ]+please$", "", text, flags=re.IGNORECASE)
+        text = command_text(raw)
         if not text or len(text) > 500:
             raise Problem("Please use a shorter storage command.")
+        if match(r"(?:check )?storage assistant (?:status|voice setup)", text):
+            room = (
+                f"This speaker is in {self.area}."
+                if self.area
+                else "No speaker room was supplied."
+            )
+            return Reply(f"Storage Assistant is ready to store and find items. {room}")
         if match(
-            r"(?:store|put|take|move|i've (?:taken|put)) .+ (?:here|in this room)", text
+            r"(?:store|add|put|take|move|i've (?:taken|put)) .+ (?:here|in this room)",
+            text,
         ):
             if not self.area:
                 return Reply(
@@ -142,6 +187,15 @@ class Dialogue:
             return Reply(result)
         if s.pending:
             return self.follow_up(text)
+        # Leave arithmetic and non-inventory additions to the normal assistant.
+        if not s.tidy and (m := match(r"add (.+?) (?:to|and|on|in) (.+)", text)):
+            if re.search(r"\b(?:calendar|timer|list|playlist|queue)\b", m[2], re.I):
+                return None
+            if all(
+                t in NUMBERS or t.replace(".", "").isdecimal()
+                for t in (key(m[1]), key(m[2]))
+            ):
+                return None
         # Do not intercept common media, shopping list and timer commands.
         if not s.tidy and match(
             r"(?:put on .+|(?:add|remove) .+ (?:to|from) (?:my |the )?.*list|(?:what's|what is) on .+|(?:take|use) (?:a |an )?(?:photo|picture|snapshot|note|timer|break).*)",
@@ -360,6 +414,18 @@ class Dialogue:
                 self.changes.append(message)
                 return self.respond(message)
             return self.run(Request("all" if m[1] else "move", title, m[3], source))
+        if request := item_request(text):
+            action, body = request
+            if not body or match(r"(?:in|inside|at|to|on) .+", body):
+                dest = body.partition(" ")[2]
+                return self.ask(
+                    Request(action, "", dest),
+                    "item",
+                    "What item would you like to store?",
+                )
+            item, dest = split_location(body, self.inv)
+            title, qty = counted(item)
+            return self.run(Request(action, title, dest, qty=qty))
         if m := match(
             r"(?:remember (?:that )?)?(?:i(?:'ve| have)? (?:just )?)?(also )?(?:store|stored|put|keep|left|placed|add) (.+)",
             text,
@@ -421,7 +487,14 @@ class Dialogue:
     def follow_up(self, text):
         s = self.s
         r = s.pending
-        if s.question == "move_add":
+        if s.question == "item":
+            answer = re.sub(
+                r"^(?:(?:it is|it's) )?(?:called |named )?", "", text, flags=re.I
+            )
+            item, dest = split_location(answer, self.inv)
+            r.item, r.qty = counted(item)
+            r.destination = dest or r.destination
+        elif s.question == "move_add":
             if match(r"(?:also |just )?(?:add|another|keep both|both)(?: .*)?", text):
                 r.action = "add"
             elif match(r"move(?: .*)?", text):
@@ -433,7 +506,15 @@ class Dialogue:
         elif s.question == "source":
             r.source = re.sub(r"^from ", "", text, flags=re.IGNORECASE)
         elif s.question == "destination":
-            r.destination = re.sub(r"^(?:in|to) ", "", text, flags=re.IGNORECASE)
+            if match(r"here|in this room", text):
+                if not self.area:
+                    return Reply(
+                        "This device has no assigned room. Which location should I use?",
+                        True,
+                    )
+                r.destination = self.area
+            else:
+                r.destination = re.sub(r"^(?:in|to) ", "", text, flags=re.IGNORECASE)
         s.pending = None
         s.question = ""
         return self.run(r)
