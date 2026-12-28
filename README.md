@@ -14,7 +14,7 @@ Tell Home Assistant where you put things, ask where they are and see what needs 
 
 <!-- ha-marketplace:exclude-end -->
 
-![An inventory search finds the multimeter in the office and shows its usual home in the garage](docs/inventory.png)
+![Items labelled Reusable and Consumable with filters for source, location and item type](docs/inventory.png)
 
 <!-- ha-marketplace:exclude-start -->
 
@@ -58,7 +58,9 @@ Use **move** for a permanent change. With the local agent or sidebar, try **“S
 
 ## Track consumables
 
-Open **Items**, choose **AA batteries** and set **Item type → Consumable**. Enter a count for each location and set **Low stock at**, for example 4. With ChatGPT, enable **Change quantities** in Storage Assistant's settings and start a new conversation.
+On **Items**, use **All types** to filter by **Reusable** or **Consumable**. You can combine it with a search, location or source.
+
+To track batteries, choose **AA batteries** and set **Item type → Consumable**. Enter a count for each location and set **Low stock at**, for example 4. With ChatGPT, enable **Change quantities** in Storage Assistant's settings and start a new conversation.
 
 - “I used two AA batteries.” Subtracts two and tells you how many remain.
 - “I bought eight more AA batteries.” Adds eight to the existing count. If you keep them in several places, specify the drawer or wait for the question.

@@ -16,7 +16,7 @@ function fixture(){
   const panel=Object.create(Panel.prototype);
   const list={innerHTML:"",children:[]},size={};
   panel.$=selector=>selector==="#list"?list:size;
-  panel.query=panel.scope=panel.source="";
+  panel.query=panel.scope=panel.source=panel.itemTypeFilter="";
   const places={
     room:{name:"Office",parent:null,aliases:[],area_id:"office"},
     unit:{name:"Parts rack",parent:"room",aliases:[]},
@@ -65,6 +65,62 @@ test("item filters apply to each current batch and combine with room and search"
   panel.query="drawer";
   panel.drawList();
   assert.doesNotMatch(list.innerHTML,/Keys/);
+});
+
+test("item type uses the saved classification, even for counted and depleted items",()=>{
+  const {panel,list}=fixture();
+  panel.tab="items";
+  panel.data.items.cells={name:"Coin cells",aliases:[],consumable:true,minimum:4,
+    spots:[{at:"cell",home:"cell",qty:0}]};
+  panel.drawList();
+  assert.match(list.innerHTML,/<span>Type<\/span>/);
+  assert.match(list.innerHTML,/item-type reusable">Reusable/);
+  assert.match(list.innerHTML,/item-type consumable">Consumable/);
+  assert.match(list.innerHTML,/Out of stock/);
+  assert.equal(panel.$("#size").textContent,"2 entries");
+  panel.itemTypeFilter="reusable";
+  panel.drawList();
+  assert.match(list.innerHTML,/Keys/);
+  assert.doesNotMatch(list.innerHTML,/Coin cells/);
+  assert.equal(panel.$("#size").textContent,"1 entry");
+  panel.itemTypeFilter="consumable";
+  panel.drawList();
+  assert.match(list.innerHTML,/Coin cells/);
+  assert.doesNotMatch(list.innerHTML,/Keys/);
+  panel.data.items.cells.consumable=false;
+  panel.drawList();
+  assert.match(list.innerHTML,/No matching items/);
+  assert.doesNotMatch(list.innerHTML,/Remember your first item/);
+  assert.equal(panel.$("#size").textContent,"0 entries");
+  panel.itemTypeFilter="";
+  panel.drawList();
+  assert.equal(panel.$("#size").textContent,"2 entries");
+});
+
+test("item type combines with search, source, location and stock filters",()=>{
+  const {panel,list}=fixture();
+  panel.tab="items";
+  panel.data.items.cells={name:"Coin cells",aliases:["Batteries"],consumable:true,minimum:3,
+    spots:[{at:"cell",home:"cell",qty:3}]};
+  panel.itemTypeFilter="consumable";
+  panel.source="created";
+  panel.scope="room";
+  panel.query="batteries";
+  panel.drawList();
+  assert.match(list.innerHTML,/Coin cells/);
+  assert.doesNotMatch(list.innerHTML,/Keys/);
+  panel.source="ha";
+  panel.drawList();
+  assert.match(list.innerHTML,/No matching items/);
+  panel.source="";
+  panel.query="";
+  panel.scope="low";
+  panel.drawList();
+  assert.match(list.innerHTML,/Coin cells/);
+  panel.itemTypeFilter="reusable";
+  panel.drawList();
+  assert.match(list.innerHTML,/No matching items/);
+  assert.doesNotMatch(list.innerHTML,/No low stock/);
 });
 
 test("search finds spoken variants of items and labelled grid paths",()=>{

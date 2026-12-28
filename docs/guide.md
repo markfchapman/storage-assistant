@@ -368,6 +368,12 @@ The household view offers refresh and shows no photos, aliases, other batches, u
 
 Open **Storage Assistant** in the sidebar with an administrator account. Search by name, alias or location, filter by things to put away, and select a row to edit. The **?** button shows voice examples. Create a location with rows and columns for a labelled grid of compartments. Four rows and four columns generate A1 through D4. Use **Inside** to place a cabinet in a room.
 
+The **Type** column shows **Reusable** or **Consumable**. On phones, the type appears under the item name. Older items without a saved type appear as **Reusable**, even if they have a count. To change the type, open the item, choose **Item type** and save.
+
+Use **All types** to show only **Reusable** or **Consumable** items. For example, choose **Consumable**, select **Office** under **All locations** and search for “batteries”. Choosing **All types** again clears just the type filter.
+
+![Inventory with item types and stock levels](inventory.png)
+
 Photos are optional. The browser makes a small JPEG locally and the inventory stores the thumbnail. The download button exports the inventory, recent history and photos as JSON. Treat the file as private. The history holds the last 200 changes. The inventory lives in Home Assistant's `.storage/storage_assistant`. Include the configuration directory in backups. Removing the integration leaves the inventory available for reinstallation. The JSON export is for inspection and portability. Use a Home Assistant backup for restoration.
 
 ## Voice, AI and privacy

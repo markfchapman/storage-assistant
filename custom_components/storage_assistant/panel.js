@@ -130,7 +130,7 @@ button.primary:hover,#speech button:hover{background:color-mix(in srgb,var(--acc
 select,input.field,textarea.field{border:1px solid var(--line);border-radius:10px;background:var(--surface);padding:10px 12px;min-width:0}
 #scope{max-width:230px;font-weight:500}
 #list{border:1px solid var(--line);background:var(--surface);border-radius:17px;overflow:hidden}
-.record,.head{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1.25fr) minmax(0,.95fr) 22px;gap:18px;width:100%;padding:16px 22px;align-items:center;text-align:left;font-weight:450;overflow-wrap:anywhere;border-radius:0}
+.record,.head{display:grid;grid-template-columns:minmax(0,1.05fr) 116px minmax(0,1.3fr) minmax(0,1fr) 22px;gap:18px;width:100%;padding:16px 22px;align-items:center;text-align:left;font-weight:450;overflow-wrap:anywhere;border-radius:0}
 .record+.record{border-top:1px solid var(--line)}
 .record:hover{background:var(--hover)}
 .head{padding:12px 22px;color:var(--muted);font-size:12px;font-weight:650;background:var(--subtle);letter-spacing:.4px}
@@ -141,6 +141,8 @@ h2{font-size:22px;line-height:1.25;letter-spacing:-.6px}
 small,.muted,.sub{color:var(--muted);font-size:13px;font-weight:450}
 .sub{display:block}
 .cell>span{display:block}
+.item-type{justify-self:start;font-size:13px;font-weight:550;padding:3px 9px;border-radius:8px;color:var(--muted);background:var(--subtle)}
+.item-type.consumable{color:var(--accent-ink);background:var(--tint)}
 .flag,.stock-badge{color:var(--warn-ink);background:var(--warn-bg);padding:3px 8px;border-radius:8px;display:inline-block;font-size:13px;font-weight:550}
 .empty{text-align:center;padding:48px 16px;max-width:500px;margin:auto}
 .empty p{margin:8px auto 18px;color:var(--muted)}
@@ -353,14 +355,28 @@ main.scanned :is(.hero,nav,.bar,footer){display:none}
 .read-only{display:flex;align-items:center;gap:7px;color:var(--accent-ink);font-size:14px;font-weight:600}
 div.record:hover{background:transparent}
 #source{max-width:205px}
+@media(min-width:781px){
+  .bar:has(#item-type) .search{flex:1;min-width:210px;max-width:340px}
+}
+@media(min-width:781px) and (max-width:1020px){
+  .bar:has(#item-type) .search{flex-basis:100%;max-width:none}
+  #tools:has(#item-type){width:100%}
+  #tools:has(#item-type) select{flex:1;max-width:none}
+}
 @media(max-width:780px){
+  .record[data-id]{grid-template-columns:42px minmax(0,1fr) 20px;gap:4px 12px}
+  .record[data-id] .title{display:contents}
+  .record[data-id] .thumb{grid-column:1;grid-row:1/3}
+  .record[data-id] .cell,.item-type{grid-column:2;margin-left:0}
+  .record[data-id]>ha-icon{grid-column:3;grid-row:1/5}
   #tools:has(#source){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
-  #tools:has(#source) :is(#scope,#source){min-width:0;max-width:100%;width:100%;grid-column:auto;padding:10px 6px;font-size:14px}
-  #tools:has(#source):not(:has(#quick)) #create,#tools:has(#source):not(:has(#scope)) #source{grid-column:1/-1}
+  #tools:has(#source) :is(#scope,#source,#item-type){min-width:0;max-width:100%;width:100%;grid-column:auto;padding:10px 6px;font-size:14px}
+  #tools:has(#source):not(:has(#scope)) #source{grid-column:1/-1}
+  #tools:has(#item-type) #create{padding:10px 6px;font-size:14px}
 }
 @media(max-width:420px){
   #tools:has(#source){grid-template-columns:minmax(0,1.14fr) minmax(0,1fr)}
-  #tools:has(#source) :is(#scope,#source){font-size:13px}
+  #tools:has(#source) :is(#scope,#source,#item-type){font-size:13px}
 }
 @media(max-width:350px){
   #tools:has(#source) :is(#scope,#source){grid-column:1/-1}
@@ -495,7 +511,7 @@ class StoragePanel extends HTMLElement {
       this.scope=this.scanId||"";
       this.aliasSource=this.aliasKind="";
       this.query="";
-      this.source="";
+      this.source=this.itemTypeFilter="";
       if(admin)this.initAdmin();else this.initReader();
     }
     // Native controls should follow the HA profile, even when the OS differs.
@@ -565,6 +581,7 @@ class StoragePanel extends HTMLElement {
       }
     }
     this.tab=tab;this.scope=scope;
+    this.itemTypeFilter="";
     this.$("#q").value=this.query="";
     this.draw();
     if(this.$(".bar").getBoundingClientRect().top<this.getBoundingClientRect().top)
@@ -628,6 +645,10 @@ class StoragePanel extends HTMLElement {
       ${isItem?`<select id="scope" aria-label="Filter by location"><option value="">All locations</option>
       <option value="away">To put away</option><option value="low">Low stock</option>${this.source==="ha"?roomChoices:this.options(this.scope)}</select>`:
         rooms.length?`<select id="scope" aria-label="Go to room"><option value="">All rooms</option>${roomChoices}</select>`:""}
+      ${isItem?`<select id="item-type" aria-label="Filter by item type">
+        <option value="">All types</option><option value="reusable">Reusable</option>
+        <option value="consumable">Consumable</option>
+      </select>`:""}
       <button id="create" class="${isItem?"primary":"secondary"}">${glyph("plus")}Add ${isItem?"item":this.scope?"sublocation":"location"}</button>
       ${isItem?"":`<button id="quick" class="primary">${glyph("view-grid-plus-outline")}Quick setup</button>`}`;
     if(this.$("#source")){
@@ -639,6 +660,11 @@ class StoragePanel extends HTMLElement {
         this.draw();
         this.$("#source").focus();
       };
+    }
+    if(isItem){
+      const typeFilter=this.$("#item-type");
+      typeFilter.value=this.itemTypeFilter;
+      typeFilter.onchange=()=>{this.itemTypeFilter=typeFilter.value;this.drawList()};
     }
     if(this.$("#quick"))this.$("#quick").onclick=()=>this.quickSetup();
     if(this.$("#create"))this.$("#create").onclick=()=>this.editor(this.tab,null,this.scope);
@@ -976,10 +1002,12 @@ class StoragePanel extends HTMLElement {
     const heading=labels=>`<div class="head">${labels.map(l=>`<span>${l}</span>`).join("")}</div>`;
     let rows=[],head="";
     if(this.tab==="items"){
-      head=heading(["Item","Current location","Usual home"]);
+      head=heading(["Item","Type","Current location","Usual home"]);
       const holding=this.data.places[this.scope]?.catch_all;
       const lines=(spots,render)=>`<span class="cell">${spots.map(p=>`<span>${render(p)}</span>`).join("")}</span>`;
       for(const [id,i] of Object.entries(items).sort((a,b)=>a[1].name.localeCompare(b[1].name))){
+        const type=i.consumable?"consumable":"reusable";
+        if(this.itemTypeFilter&&this.itemTypeFilter!==type)continue;
         const matches=i.spots.filter(s=>{
           if(!this.matchesSource(s.at))return false;
           if(this.scope==="low")return isLow(i);
@@ -994,6 +1022,7 @@ class StoragePanel extends HTMLElement {
         rows.push(`<button class="record" data-id="${esc(id)}">
           <span class="title">${this.thumbnail(i,"package-variant-closed",away)}
           <span>${esc(i.name)}${isLow(i)?` <span class="stock-badge">${stockTotal(i)?"Low stock":"Out of stock"}</span>`:""}${count>1?`<span class="sub">${count} locations</span>`:""}</span></span>
+          <span class="item-type ${type}">${i.consumable?"Consumable":"Reusable"}</span>
           ${lines(spots,p=>esc(this.path(p.at))+(p.qty!==null?` <b>${esc(quantity(i,p))}</b>`:""))}
           ${lines(spots,p=>this.data.places[p.home].catch_all?`<span class="flag">Choose a home</span>`:p.at===p.home?`<small>At home</small>`:`<span class="flag">${esc(this.path(p.home))}</span>`)}
           ${glyph("chevron-right")}</button>`);
@@ -1003,7 +1032,8 @@ class StoragePanel extends HTMLElement {
         <div>${esc(e.text)}<span class="sub">${esc(new Date(e.at).toLocaleString())}</span></div></div>`);
     }
     let empty=`<h2>No matches</h2><p>Try a different search or location.</p>`;
-    if(this.source&&!this.query)empty=`<h2>No items here</h2><p>Try a different location or source.</p>`;
+    if(this.tab==="items"&&this.itemTypeFilter)empty=`<h2>No matching items</h2><p>Choose All types or adjust your search and filters.</p>`;
+    else if(this.source&&!this.query)empty=`<h2>No items here</h2><p>Try a different location or source.</p>`;
     else if(!this.query&&this.scope==="low")empty=`<h2>No low stock</h2><p>Choose Consumable when editing an item to track its stock level.</p>`;
     else if(!this.query&&this.data.places[this.scope]?.catch_all)empty=`<h2>All caught up</h2><p>No items here need reassigning.</p>`;
     else if(!this.query && !this.scope){
@@ -1024,7 +1054,7 @@ class StoragePanel extends HTMLElement {
     if(target===(this.scanId||""))return;
     this.$("dialog")?.close();
     this.scanId=target;
-    this.source="";
+    this.source=this.itemTypeFilter="";
     this.reading=null;
     if(!this.admin){
       this.scrollTop=0;
