@@ -36,7 +36,7 @@ pytestmark = pytest.mark.asyncio
 async def test_original_commands(manager, say):
     assert "A1" in (await say("Store Hard Drives, Ikea Kallax cupboard A1")).text
     await say("Store Resistors Ikea Kalax drawer d one")
-    assert "IKEA Kallax, drawer D1" in (await say("Find resistors")).text
+    assert "Ikea Kallax, drawer D1" in (await say("Find resistors")).text
     assert "cupboard A1" in (await say("Where did I put my hard drive?")).text
     assert len(manager.data["places"]) == 3
     assert "Hard Drives and Resistors" in (await say("What's in the Kallax?")).text
@@ -91,8 +91,8 @@ async def test_tidy(say, manager):
     assert (await say("Arduino boards and Raspberry Pis")).follow_up
     end = await say("Finished")
     assert not end.follow_up and "7 items across 2 locations" in end.text
-    assert "office, IKEA Kallax, drawer D1" in (await say("Find red LEDs")).text
-    assert "office, IKEA Kallax, drawer D2" in (await say("Find Arduino boards")).text
+    assert "office, Kallax, drawer D1" in (await say("Find red LEDs")).text
+    assert "office, Kallax, drawer D2" in (await say("Find Arduino boards")).text
     assert len(manager.data["items"]) == 7
     assert await say("turn on the lights") is None
 
@@ -314,8 +314,8 @@ async def test_kallax_inside_home_assistant_room(manager, say):
     assert "16 compartments" in result.text
     await say("Store 6 resistors in compartment D one in the Kallax unit in the study")
     await say("Store hard drives in Kallax cupboard A1 in Office")
-    assert "Office, IKEA Kallax unit, D1" in (await say("Find resistors")).text
-    assert "Office, IKEA Kallax unit, A1" in (await say("Find hard drives")).text
+    assert "Office, Kallax unit, D1" in (await say("Find resistors")).text
+    assert "Office, Kallax unit, A1" in (await say("Find hard drives")).text
     assert "resistors" in (await say("What's in Kallax compartment D1 in Office")).text
     assert "hard drives" in (await say("What's in the office")).text
     assert len(manager.data["places"]) == 19
@@ -355,10 +355,129 @@ async def test_add_grid_to_existing_cabinet(manager, say):
         "keys" in (await say("What's in compartment A1 of the Kallax in Office")).text
     )
     assert inv.resolve("B3 in Kallax in the office")
-    assert "Office, IKEA Kallax, drawer A1" in (await say("Find keys")).text
+    assert "Office, Kallax, drawer A1" in (await say("Find keys")).text
     assert "Undone" in (await say("Undo that", "panel")).text
     assert len(manager.data["places"]) == 3
-    assert "Office, IKEA Kallax, drawer A1" in (await say("Find keys")).text
+    assert "Office, Kallax, drawer A1" in (await say("Find keys")).text
     await say("Store batteries in compartment A1 of the Kallax unit in Office")
     assert Inventory(manager.data).item("batteries")["spots"][0]["at"] == drawer
     assert len(manager.data["places"]) == 3
+
+
+async def test_speaker_scope_reused_names_and_explicit_override(manager):
+    await manager.sync_areas({"o": ("Office", ["Study"]), "g": ("Garage", [])})
+
+    async def speak(command, area_id="o"):
+        return await manager.command(command, ("voice", area_id), area_id=area_id)
+
+    for room in ("g", "o"):
+        reply = await speak(
+            "Create a grid called Parts Rack five wide and seven deep", room
+        )
+        assert "35 compartments" in reply.text
+    inv = Inventory(manager.data)
+    office = inv.resolve("Office")
+    rack = inv.resolve("Parts Rack", parent=office)
+    assert inv.places[rack]["letters_across"]
+    assert {inv.places[i]["name"] for i in inv.descendants(rack) - {rack}} == {
+        f"{letter}{n}" for letter in "ABCDE" for n in range(1, 8)
+    }
+    assert (
+        "Office, Parts Rack, D1"
+        in (await speak("Store resistors in Parts Rack D1")).text
+    )
+    assert (
+        "Garage, Parts Rack, E7"
+        in (await speak("Store hammer in Parts Rack E7 in Garage")).text
+    )
+    assert (
+        "Office, Parts Rack, A1"
+        in (await speak("Store coins in Parts Rack A1 in the study", "g")).text
+    )
+    assert "Garage" in (await speak("Find hammer")).text
+    assert "resistors" in (await speak("What's in Parts Rack D1")).text
+    assert "resistors" not in (await speak("What's in Parts Rack D1", "g")).text
+    assert (await speak("Store resistors in Parts Rack D1", "g")).follow_up
+    assert "Garage" in (await speak("add", "g")).text
+    where = (await speak("Find resistors")).text
+    assert "Garage" in where and "Office" in where
+    assert len(manager.data["places"]) == 74
+    before = deepcopy(manager.data)
+    assert (await speak("Store wire in Parts Rack D1", None)).follow_up
+    assert manager.data == before
+    assert "Office, Craft box" in (await speak("Store pins in Craft box")).text
+    assert (await speak("Start tidying in Parts Rack E7")).follow_up
+    await speak("screws and nails")
+    await speak("finished")
+    assert "Office, Parts Rack, E7" in (await speak("Find nails", "g")).text
+
+
+async def test_configurable_grid_label_and_orientation(manager):
+    await manager.sync_areas({"l": ("Loft", [])})
+    room = Inventory(manager.data).resolve("Loft")
+
+    async def save(**kwargs):
+        await manager.edit(
+            "save", {"kind": "places", **kwargs}, "panel", manager.data["revision"]
+        )
+
+    await save(name="Seed trays", parent=room, columns=3, rows=6, letters_across=True)
+    inv = Inventory(manager.data)
+    unit = inv.resolve("Seed trays")
+    cell = inv.resolve("C6", parent=unit)
+    await save(
+        identifier=cell, name="C6", parent=unit, compartment_label="Slide-out bin"
+    )
+    result = await manager.command("Store beans in Seed trays C6", "seed", area_id="l")
+    assert "Loft, Seed trays, Slide-out bin C6" in result.text
+    await save(identifier=unit, name="Seed trays", parent=room, letters_across=False)
+    inv = Inventory(manager.data)
+    assert not inv.places[unit]["letters_across"]
+    assert inv.resolve("Slide-out bin C6", parent=unit) == cell
+    assert inv.item("beans")["spots"][0]["at"] == cell
+    assert len(inv.descendants(unit)) == 19
+
+
+async def test_previous_unit_names_and_speaker_room(manager):
+    await manager.sync_areas({"o": ("Office", []), "s": ("Shed", [])})
+    for area in ("o", "s"):
+        await manager.command(
+            "Create a 4 by 4 grid called IKEA Kallax unit", area, area_id=area
+        )
+    assert (
+        "Office, IKEA Kallax unit, D1"
+        in (
+            await manager.command("Store resistors in Kallax D1", "o", area_id="o")
+        ).text
+    )
+    assert (
+        "Shed, IKEA Kallax unit, D1"
+        in (await manager.command("Store drill in Kallax D1", "s", area_id="s")).text
+    )
+    assert len(manager.data["places"]) == 36
+
+
+async def test_new_grid_in_another_room_and_no_speaker(manager, say):
+    await manager.sync_areas({"h": ("Hall", []), "w": ("Workshop", [])})
+    reply = await manager.command(
+        "Create a grid called Thread organiser two wide and three deep in the Workshop",
+        "voice",
+        area_id="h",
+    )
+    assert "6 compartments in Workshop, Thread organiser" in reply.text
+    assert (
+        "Workshop, Thread organiser, B3"
+        in (await say("Store cotton in Thread organiser B3")).text
+    )
+    assert (
+        "Hall, Thread organiser, B3"
+        in (
+            await manager.command(
+                "Store silk in Thread organiser B3", "voice", area_id="h"
+            )
+        ).text
+    )
+    assert (
+        "Workshop" in (await manager.command("Find cotton", "voice", area_id="h")).text
+    )
+    assert "Hall" in (await manager.command("Find silk", "voice", area_id="w")).text

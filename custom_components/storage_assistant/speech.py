@@ -56,18 +56,20 @@ def match(pattern, text):
 
 
 def split_location(raw, inv):
-    """Also accept 'Store hard drives, Ikea Kallax cupboard A1' without a preposition."""
+    """Handle explicit separators first, then known cabinets and labelled cells."""
     if m := match(r"(.+?)(?:, *| (?:in(?:to)?|inside|at|on|to) )(.+)", raw):
         return m[1], m[2]
     if m := match(r"(.+?) (under|above|behind|next to) (.+)", raw):
         return m[1], m[2] + " " + m[3]
     if m := match(
-        r"(.+?) ((?:(?:ikea )?kal+ax+|drawer|cupboard|shelf|box|compartment) .+)", raw
+        r"(.+?) ((?:drawer|cupboard|shelf|box|compartment) .+|[a-z]\s?(?:\d+|one|two|three|four|five|six|seven|eight|nine))",
+        raw,
     ):
-        return m[1], m[2]
-    if m := match(
-        r"(.+?) ([a-z]\s?(?:\d+|one|two|three|four|five|six|seven|eight|nine))", raw
-    ):
+        words = m[1].split()
+        for cut in range(1, len(words)):
+            unit = " ".join(words[cut:])
+            if inv.place_matches(unit):
+                return " ".join(words[:cut]), unit + " " + m[2]
         return m[1], m[2]
     words = raw.split()
     for i in range(1, len(words)):
@@ -268,18 +270,43 @@ class Dialogue:
                 if needle in key(event["text"]):
                     return self.respond(f"{event['at'][:10]}. {event['text']}")
             return self.respond("No recent changes found for that item.")
-        if m := match(
-            r"(?:create|define|add) (?:a |an )?(\w+)(?: by | *[x×] *)(\w+) "
-            r"((?:ikea )?kal+ax+(?: unit)?(?: (?:in|inside|within) .+)?)",
+        wide = match(
+            r"(?:create|define|add) (?:a |an )?(?:storage )?grid (?:called |named )?"
+            r"(.+?)[, ]+(\w+) wide (?:and |by )?(\w+) (?:deep|high|tall)"
+            r"( (?:in|inside|within) .+)?",
             text,
-        ):
+        )
+        grid = match(
+            r"(?:create|define|add) (?:a |an )?(\w+)(?: by | *[x×] *)(\w+) "
+            r"(?:grid (?:called |named )?(.+)|(.+? (?:unit|cabinet|shelf|rack)|.+ (?:in|inside|within) .+))",
+            text,
+        )
+        if wide or grid:
 
             def dimension(value):
                 return int(value) if value.isdecimal() else NUMBERS.get(key(value), 0)
 
-            pid = self.inv.resolve(m[3], create=True)
-            added = self.inv.add_grid(pid, dimension(m[1]), dimension(m[2]))
+            if wide:
+                title = wide[1] + (wide[4] or "")
+                rows, columns = dimension(wide[3]), dimension(wide[2])
+            else:
+                title, rows, columns = (
+                    grid[3] or grid[4],
+                    dimension(grid[1]),
+                    dimension(grid[2]),
+                )
+            if not wide and (not rows or not columns) and not grid[3]:
+                return None
+            pid = self.inv.resolve(title, create=True)
+            was_across = self.inv.places[pid].get("letters_across", False)
+            added = self.inv.add_grid(
+                pid, rows, columns, letters_across=True if wide else None
+            )
             where = self.inv.say(pid)
+            if not added and wide and not was_across:
+                message = f"Letters now run across {where}."
+                self.changes.append(message)
+                return self.respond(message)
             if not added:
                 return self.respond(f"Those compartments already exist in {where}.")
             message = (
@@ -497,7 +524,9 @@ class Dialogue:
                     inv.places[p["at"]]["parent"] for p in ([spot] if spot else spots)
                 }
                 if len(parents) == 1:
-                    parent = parents.pop()
+                    candidate = parents.pop()
+                    if inv.in_speaker_room(candidate):
+                        parent = candidate
             pid = inv.resolve(r.destination, create=True, parent=parent)
         if action in ("store", "add"):
             if not item:

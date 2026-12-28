@@ -1,10 +1,9 @@
 """Assist agent for storage. Preserve the selected agent for ordinary requests."""
 
-import re
-
 from homeassistant.components import conversation
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import intent
 
 from .const import TITLE
@@ -14,6 +13,24 @@ PARALLEL_UPDATES = 0
 
 async def async_setup_entry(hass, entry, async_add_entities):
     async_add_entities([StorageAgent(entry)])
+
+
+def speaker_area(hass, user_input):
+    """Use the satellite's area override, then the device's effective area."""
+    area_id = None
+    if user_input.satellite_id and (
+        satellite := er.async_get(hass).async_get(user_input.satellite_id)
+    ):
+        area_id = er.async_get_effective_area_id(hass, satellite)
+    if (
+        not area_id
+        and user_input.device_id
+        and (device := dr.async_get(hass).async_get(user_input.device_id))
+    ):
+        area_id = dr.async_get_effective_area_id(hass, device)
+    if area_id:
+        return ar.async_get(hass).async_get_area(area_id)
+    return None
 
 
 class StorageAgent(conversation.ConversationEntity):
@@ -42,16 +59,14 @@ class StorageAgent(conversation.ConversationEntity):
         device = user_input.satellite_id or user_input.device_id
         owner = (user_input.context.user_id, device or chat_log.conversation_id)
         session = (owner, chat_log.conversation_id)
-        area = None
-        if (
-            user_input.device_id
-            and re.search(r"\b(?:here|this room)\b", user_input.text, re.I)
-            and (source := dr.async_get(self.hass).async_get(user_input.device_id))
-            and (area_id := dr.async_get_effective_area_id(self.hass, source))
-            and (record := ar.async_get(self.hass).async_get_area(area_id))
-        ):
-            area = record.name
-        reply = await manager.command(user_input.text, session, owner, area)
+        area = speaker_area(self.hass, user_input)
+        reply = await manager.command(
+            user_input.text,
+            session,
+            owner,
+            area=area.name if area else None,
+            area_id=area.id if area else None,
+        )
         if reply is None or (
             reply.unknown_item
             and not reply.follow_up

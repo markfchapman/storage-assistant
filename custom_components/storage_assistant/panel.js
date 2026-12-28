@@ -2,6 +2,11 @@
 const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({
   "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"
 }[c]));
+const cellCode = place => {
+  const pattern=/^(?:(?:drawer|cupboard|shelf|box|compartment) )?([A-Z])([1-9]\d?)$/i;
+  return [place.name,...(place.aliases||[])].map(value=>pattern.exec(value)).find(Boolean);
+};
+const placeTitle = p => p.compartment_label ? p.name+" · "+p.compartment_label : p.name;
 const glyph = name => `<ha-icon icon="mdi:${name}" aria-hidden="true"></ha-icon>`;
 const brand = `<svg width="33" height="33" viewBox="0 0 64 64" aria-hidden="true">
   <rect width="64" height="64" rx="16" fill="#165449"/>
@@ -154,19 +159,26 @@ dialog{padding:16px}#form .row:last-child{gap:4px}#form .row:last-child button{p
 .place .detail{text-align:right;color:var(--muted);font-size:14px}
 .place:focus-visible{outline-offset:-3px}
 .shelf{display:grid;grid-template-columns:repeat(var(--columns),minmax(82px,1fr));gap:9px;padding:4px 20px 20px;overflow:auto}
-.slot{display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-height:82px;background:var(--subtle);border:1px solid var(--line);padding:12px 14px;text-align:left}
+.slot{display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:6px;min-height:82px;background:var(--subtle);border:1px solid var(--line);padding:12px 14px;text-align:left}
 .slot.full{background:var(--tint);border-color:color-mix(in srgb,var(--accent) 40%,var(--line))}
 .slot:hover{border-color:var(--accent)}
 .slot strong{font-size:18px;letter-spacing:-.5px}
 .slot.full strong{color:var(--accent-ink)}
 .slot span{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:100%;font-size:14px;font-weight:450}
 .slot:not(.full) span{color:var(--muted)}
+.slot .slot-label{font-weight:650;font-size:13px}
+.slot:has(.slot-label){gap:3px}
+summary{cursor:pointer}
 @media(max-width:780px){
 .branch{padding:10px;gap:4px}.branch button{padding:8px;font-size:13px}.trail{flex-basis:100%;gap:0}
 .place{grid-template-columns:minmax(0,1fr) 20px}.place .detail{grid-column:1;margin-left:54px;text-align:left}
-.shelf{padding:4px 10px 14px;gap:6px;grid-template-columns:repeat(var(--columns),minmax(62px,1fr))}
-.slot{padding:8px;min-height:66px}.slot span{font-size:12px;white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-.slot{justify-content:flex-start}
+.shelf{padding:4px 10px 14px;gap:6px;grid-template-columns:repeat(var(--columns),minmax(56px,1fr))}
+.slot{padding:8px 4px;min-height:66px}
+.slot span,.slot .slot-label{font-size:12px}
+.slot strong{font-size:16px}
+.slot .slot-label{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.shelf{gap:4px;padding-inline:7px}
+@media(max-width:420px){.slot span,.slot .slot-label{font-size:11px}}
 #tools #scope{min-width:84px;flex:1;max-width:50%}.group{padding:10px 14px}
 }
 `;
@@ -288,7 +300,7 @@ class StoragePanel extends HTMLElement {
   }
   path(id){
     const parts=[];
-    while(id){const p=this.data.places[id];parts.unshift(p.name);id=p.parent}
+    while(id){const p=this.data.places[id];parts.unshift(placeTitle(p));id=p.parent}
     return parts.join("  /  ");
   }
   contains(id,parent){
@@ -351,7 +363,7 @@ class StoragePanel extends HTMLElement {
     let html="";
     if(here){
       const crumbs=parents.map(id=>glyph("chevron-right")+(id===here?
-        `<strong aria-current="location">${esc(places[id].name)}</strong>`:open(id,esc(places[id].name),""))).join("");
+        `<strong aria-current="location">${esc(placeTitle(places[id]))}</strong>`:open(id,esc(placeTitle(places[id])),""))).join("");
       html=`<div class="branch"><div class="trail" aria-label="Location path">${open("","Home","")}${crumbs}</div>
         <button data-id="${esc(here)}">${glyph("pencil-outline")}Edit</button>
         <button data-view="${esc(here)}">View all items</button>
@@ -388,7 +400,7 @@ class StoragePanel extends HTMLElement {
       const preview=search?this.path(p.parent):(children.get(id)||[]).slice(0,3).map(k=>places[k].name).join(" · ")+(sub>3?" …":"");
       const label=[sub?number(sub,"location"):"",count?number(count,"item"):sub?"":"Empty"].filter(Boolean).join(" · ");
       return open(id,`<span class="title">${this.thumbnail(p,p.area_id?"home-outline":"archive-outline")}
-        <span>${esc(p.name)}${preview?`<span class="sub">${esc(preview)}</span>`:""}</span></span>
+        <span>${esc(placeTitle(p))}${preview?`<span class="sub">${esc(preview)}</span>`:""}</span></span>
         <span class="detail">${label}</span>${glyph("chevron-right")}`);
     };
     if(!here&&!search){
@@ -400,8 +412,7 @@ class StoragePanel extends HTMLElement {
       const cells=new Map();
       let rows=0,columns=0;
       if(!search)for(const id of ids){
-        const p=places[id], pattern=/^(?:(?:drawer|cupboard|shelf|box|compartment) )?([A-Z])([1-9]\d?)$/i;
-        const m=pattern.exec(p.name)||pattern.exec(p.aliases.find(a=>pattern.test(a))||"");
+        const m=cellCode(places[id]);
         if(!m)continue;
         const r=m[1].toUpperCase().charCodeAt(0)-64, c=Number(m[2]);
         const code=m[1].toUpperCase()+c;
@@ -410,13 +421,16 @@ class StoragePanel extends HTMLElement {
         cells.set(code,id);
       }
       const drawn=new Set();
-      if(cells.size>1 && cells.size===rows*columns){
-        html+=group("Compartments · "+rows+" × "+columns)+`<div class="shelf" style="--columns:${columns}">`;
+      if(cells.size && cells.size===rows*columns){
+        const across=places[here].letters_across;
+        if(across)[rows,columns]=[columns,rows];
+        html+=group("Compartments · "+number(columns,"column")+" × "+number(rows,"row"))+`<div class="shelf" style="--columns:${columns}">`;
         for(let r=0;r<rows;r++)for(let c=1;c<=columns;c++){
-          const code=String.fromCharCode(65+r)+c,id=cells.get(code);
+          const code=across?String.fromCharCode(64+c)+(r+1):String.fromCharCode(65+r)+c;
+          const id=cells.get(code), label=places[id].compartment_label;
           const names=[...(contents.get(id)||[])];
           const summary=names.length?names[0]+(names.length>1?" +"+(names.length-1):""):children.has(id)?number(children.get(id).length,"location"):"Empty";
-          html+=open(id,`<strong>${code}</strong><span title="${esc(names.join(", "))}">${esc(summary)}</span>`,
+          html+=open(id,`<strong>${code}</strong>${label?`<span class="slot-label">${esc(label)}</span>`:""}<span title="${esc(names.join(", "))}">${esc(summary)}</span>`,
             "slot"+(names.length||children.has(id)?" full":""));
           drawn.add(id);
         }
@@ -477,14 +491,14 @@ class StoragePanel extends HTMLElement {
   guide(){
     const form=this.$("#form");
     const phrases=[
-      ["Create a four by four Kallax unit in the office","Create a shelving unit with 16 compartments, A1 to D4."],
-      ["Store resistors in compartment D1 of the Kallax in the office","Put an item inside a compartment in a Home Assistant room."],
+      ["Create a grid called Parts Rack four wide and four deep","Create a shelving unit with 16 compartments, A1 to D4."],
+      ["Store resistors in Parts Rack D1","Assist uses the speaker’s assigned room. Include the room when using this panel."],
       ["Store resistors in drawer D2","Say “move” to change the home or “add” to keep both."],
       ["Find resistors","Hear each current location and any different usual home."],
       ["Take the multimeter to the office","Record a temporary location."],
       ["Put the multimeter back","Return it to its usual home."],
       ["What needs putting away?","List items away from home."],
-      ["Start tidying in Kallax drawer D1","List items, say “next drawer D2”, then “finished”."],
+      ["Start tidying in Parts Rack D1","List items, say “next drawer D2”, then “finished”."],
       ["Undo that","Reverse your most recent change within four minutes."]
     ];
     form.innerHTML=`<div class="top"><h2>Voice guide</h2><button type="button" class="icon" id="close" title="Close">${glyph("close")}</button></div>
@@ -520,11 +534,17 @@ class StoragePanel extends HTMLElement {
         `${room?"":`<label>Inside<select name="parent"><option value="">Home</option>${this.options(id?record.parent:parent,id)}</select></label>`}
         ${id?`<div class="row nested"><button type="button" id="child" class="secondary">${glyph("plus")}Add location here</button>
           <button type="button" id="contents">${glyph("magnify")}View contents</button></div>`:""}
-        ${room?"":`<details><summary>${id?"Add missing compartments":"Create labelled compartments"}</summary>
+        ${!room&&id&&(cellCode(record)||record.compartment_label)?`<label>Compartment label (optional)
+          <input class="field" maxlength="60" name="compartment_label" value="${esc(record.compartment_label)}" placeholder="e.g. Drawer, basket or cable tray"></label>`:""}
+        ${room?"":`<details><summary>${id?"Compartment layout":"Create labelled compartments"}</summary>
+          <label>Letters run<select name="axis">
+            <option value="down">Down the rows</option>
+            <option value="across" ${record.letters_across?"selected":""}>Across the columns</option>
+          </select></label>
           <div class="row grid">
-          <label>Rows (A–Z)<input class="field" name="rows" type="number" min="1" max="26" placeholder="4"></label>
-          <label>Columns (1–26)<input class="field" name="columns" type="number" min="1" max="26" placeholder="4"></label>
-          </div><small>For a shelving unit or cabinet. Four rows and four columns create A1 to D4. Existing compartments and their contents are kept.</small></details>`}`}
+          <label>Columns (width)<input class="field" name="columns" type="number" min="1" max="26" placeholder="4"></label>
+          <label>Rows (depth)<input class="field" name="rows" type="number" min="1" max="26" placeholder="4"></label>
+          </div><small id="grid-info" role="status"></small></details>`}`}
       <div class="photo"><span id="photo"></span><input id="upload" type="file" accept="image/*" hidden>
       <button type="button" class="secondary" id="choose">${glyph("camera-outline")}Photo</button>
       <button type="button" id="remove-photo">Remove photo</button></div>
@@ -534,6 +554,17 @@ class StoragePanel extends HTMLElement {
     this.$("#cancel").onclick=this.$("#close").onclick=close;
     if(this.$("#child"))this.$("#child").onclick=()=>{close();this.editor("places",null,id)};
     if(this.$("#contents"))this.$("#contents").onclick=()=>{close();this.changeTab("items",id)};
+    if(form.elements.axis){
+      const updatePreview=()=>{
+        const {rows,columns,axis}=form.elements;
+        const h=Number(rows.value),w=Number(columns.value),across=axis.value==="across";
+        this.$("#grid-info").textContent=h&&w&&rows.validity.valid&&columns.validity.valid?
+          "A1 to "+String.fromCharCode(64+(across?w:h))+(across?h:w)+" · "+(w*h)+" compartments. Existing contents are kept.":
+          (id?"Enter dimensions to add missing compartments. Leave them blank to change direction only.":"Choose up to 26 columns and 26 rows.");
+      };
+      for(const input of form.querySelectorAll("details input,details select"))input.oninput=updatePreview;
+      updatePreview();
+    }
     const addSpot=(spot={})=>{
       const div=document.createElement("div");
       div.className="spot";
@@ -611,6 +642,8 @@ class StoragePanel extends HTMLElement {
       }));
       else{
         if(!room)fields.parent=data.get("parent");
+        if(data.has("compartment_label"))fields.compartment_label=data.get("compartment_label");
+        if(data.has("axis") && (record.letters_across||data.get("axis")==="across"))fields.letters_across=data.get("axis")==="across";
         if(data.get("rows")||data.get("columns")){
           fields.rows=Number(data.get("rows"));fields.columns=Number(data.get("columns"));
           if(!fields.rows||!fields.columns){error.textContent="Enter both rows and columns.";return}

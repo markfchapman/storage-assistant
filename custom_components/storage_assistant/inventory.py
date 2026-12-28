@@ -83,10 +83,7 @@ def location(text: str) -> str:
         number = (m[2] or m[3]).lower()
         return m[1].upper() + str(NUMBERS.get(number, number))
 
-    text = re.sub(
-        r"\b(?:ikea\s+)?kal+ax+\b", "IKEA Kallax", clean(text), flags=re.IGNORECASE
-    )
-    return name(LABEL.sub(label, text))
+    return name(LABEL.sub(label, clean(text)))
 
 
 def key(text: str) -> str:
@@ -105,7 +102,17 @@ def short_match(target, cell, title, labels):
     """Allow shorter spoken names while keeping exact names available."""
     if cell:
         return any(cell_label(label) == cell for label in labels)
-    if {target, title} == {"ikea kallax", "ikea kallax unit"}:
+
+    # Allow a shorter name for an existing unit without rewriting its display name.
+    # A doubled letter is often lost in speech recognition.
+    def spoken_form(text):
+        return re.sub(r"([a-z])\1", r"\1", text.removesuffix(" unit"))
+
+    query = spoken_form(target)
+    if len(query) >= 4 and any(
+        spoken_form(label) == query or spoken_form(label).endswith(" " + query)
+        for label in labels
+    ):
         return True
     prefix = r"^(?:drawer|cupboard|shelf|box|compartment) "
     return re.sub(prefix, "", title) == target or re.sub(prefix, "", target) == title
@@ -156,10 +163,26 @@ def new_id():
 
 
 class Inventory:
-    def __init__(self, data):
+    def __init__(self, data, area_id=None):
         self.data = data
         self.places = data["places"]
         self.items = data["items"]
+        # Scoped to this utterance. Standalone commands retain household-wide lookup.
+        self.room = (
+            next(
+                (pid for pid, p in self.places.items() if p.get("area_id") == area_id),
+                None,
+            )
+            if area_id
+            else None
+        )
+
+    def in_speaker_room(self, pid):
+        if not self.room:
+            return True
+        while pid and pid != self.room:
+            pid = self.places[pid]["parent"]
+        return pid == self.room
 
     def sync_areas(self, areas: dict[str, tuple[str, list[str]]]) -> None:
         """Link HA areas to roots without changing IDs or moving existing contents."""
@@ -207,6 +230,12 @@ class Inventory:
         return " / ".join(reversed(parts))
 
     def say(self, pid):
+        place = self.places[pid]
+        if (label := place.get("compartment_label")) and (
+            code := cell_label(key(place["name"]))
+        ):
+            parent = self.path(place["parent"]).replace(" / ", ", ")
+            return (parent + ", " if parent else "") + f"{label} {code.upper()}"
         return self.path(pid).replace(" / ", ", ")
 
     def descendants(self, pid):
@@ -233,12 +262,16 @@ class Inventory:
         self.places[pid] = {"name": title, "parent": parent, "aliases": []}
         return pid
 
-    def add_grid(self, pid, rows, columns):
+    def add_grid(self, pid, rows, columns, *, letters_across=None):
         """Fill missing cells without renaming or replacing an occupied drawer."""
         if self.places[pid].get("area_id"):
             raise Problem("Create a shelving unit inside the room first.")
         if not 1 <= rows <= 26 or not 1 <= columns <= 26:
             raise Problem("Use 1 to 26 rows and columns.")
+        if letters_across is not None:
+            self.places[pid]["letters_across"] = letters_across
+        if self.places[pid].get("letters_across"):
+            rows, columns = columns, rows
         existing = {}
         for child_id, place in self.places.items():
             if place["parent"] == pid:
@@ -260,6 +293,10 @@ class Inventory:
     @staticmethod
     def labels(record):
         labels = {key(record["name"]), *(key(n) for n in record["aliases"])}
+        if label := record.get("compartment_label"):
+            for title in list(labels):
+                if code := cell_label(title):
+                    labels.add(key(f"{label} {code}"))
         if record.get("area_id"):
             # Areas keep their original display names. Match them using the
             # same spoken form as a local location (e.g. "The Office").
@@ -275,6 +312,14 @@ class Inventory:
         for pid, p in self.places.items():
             if parent and parent != p["parent"]:
                 continue
+            # Explicit room names and aliases always override speaker context.
+            if not parent and self.room:
+                if p.get("area_id"):
+                    if target in self.labels(p):
+                        return [pid]
+                    continue
+                if not self.in_speaker_room(pid):
+                    continue
             labels = self.labels(p)
             if target in labels:
                 full.append(pid)
@@ -284,7 +329,7 @@ class Inventory:
                 path = key(self.path(pid)).replace(" / ", " ")
                 if path == target or path.endswith(" " + target):
                     full.append(pid)
-        if target == "ikea kallax" or cell and target in (cell, "compartment " + cell):
+        if cell and target in (cell, "compartment " + cell):
             return full + short
         return full or short
 
@@ -333,7 +378,7 @@ class Inventory:
             parent = self.resolve(m[1], create=create, parent=parent)
             return self.resolve(m[2], create=create, parent=parent)
         if create:
-            return self.add_place(text, parent)
+            return self.add_place(text, parent or self.room)
         raise Problem(f"I don't have a location called {text}.")
 
     def item_id(self, text):

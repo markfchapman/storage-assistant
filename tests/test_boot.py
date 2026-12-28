@@ -10,6 +10,8 @@ from homeassistant.components import conversation, llm
 from homeassistant.components.http import HomeAssistantHTTP
 from homeassistant.core import Context, HomeAssistant
 from homeassistant.helpers import area_registry as ar
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import llm as llm_helpers
 from homeassistant.setup import async_setup_component
 
@@ -102,6 +104,53 @@ async def test_config_flow_and_agent(tmp_path, monkeypatch):
             "Office, top drawer"
             in (await speak("Find keys")).response.speech["plain"]["speech"]
         )
+
+        # The satellite can inherit its device's room or override the device.
+        room2 = rooms.async_create("Studio")
+        devices = dr.async_get(hass)
+        device = devices.async_get_or_create(
+            config_entry_id=entry.entry_id,
+            identifiers={("storage_assistant", "test_voice")},
+        )
+        devices.async_update_device(device.id, area_id=office.id)
+        entities = er.async_get(hass)
+        satellite = entities.async_get_or_create(
+            "assist_satellite",
+            "storage_assistant",
+            "test_satellite",
+            device_id=device.id,
+        )
+        await hass.async_block_till_done()
+
+        async def voice(text, device_id=None, satellite_id=None):
+            result = await conversation.async_converse(
+                hass,
+                text,
+                None,
+                Context(),
+                language="en",
+                agent_id="conversation.storage_assistant",
+                device_id=device_id,
+                satellite_id=satellite_id,
+            )
+            return result.response.speech["plain"]["speech"]
+
+        assert "Office" in await voice("Create a 2 by 2 Kallax unit", device.id)
+        assert "Office" in await voice(
+            "Store fuses in Kallax A1", satellite_id=satellite.entity_id
+        )
+        entities.async_update_entity(
+            satellite.entity_id, name="Studio voice", area_id=room2.id
+        )
+        assert "Studio" in await voice(
+            "Store LEDs in Kallax A1", device.id, satellite.entity_id
+        )
+        assert "Office" in await voice(
+            "Store cable in Kallax A1 in the study", device.id, satellite.entity_id
+        )
+        assert "Office" in await voice("Find fuses", device.id, satellite.entity_id)
+        assert "Studio" in await voice("Find LEDs", device.id)
+
         garage = rooms.async_create("Garage")
         rooms.async_update(office.id, name="Workshop")
         await hass.async_block_till_done()

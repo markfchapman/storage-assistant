@@ -2,9 +2,9 @@
 
 [![Licence Apache 2.0](https://img.shields.io/badge/licence-Apache%202.0-blue.svg)](LICENSE)
 
-Remember where you put things with Home Assistant Assist. Say **“Store resistors in Kallax drawer D1”** and later **“Find resistors.”** A single household inventory holds locations, quantities, photos and recent changes on your Home Assistant server.
+Remember where you put things with Home Assistant Assist. Say **“Store resistors in Parts Rack drawer D1”** and later **“Find resistors.”** A single household inventory holds locations, quantities, photos and recent changes on your Home Assistant server.
 
-**Version 0.3.0** · English · Home Assistant Core 2026.12 or newer · Tested with Core 2026.12.3
+**Version 0.4.0** · English · Home Assistant Core 2026.12 or newer · Tested with Core 2026.12.3
 
 ![Storage Assistant in dark mode showing rooms and storage locations](docs/inventory.png)
 
@@ -32,30 +32,35 @@ If Home Assistant handles a phrase before it reaches Storage Assistant, check yo
 
 ## Manual installation
 
-Download the installation ZIP named `storage-assistant-0.3.0.zip` from the [release page](https://github.com/markfchapman/storage-assistant/releases/latest) and extract it into your Home Assistant configuration directory. Check that `/config/custom_components/storage_assistant/manifest.json` exists. Restart Home Assistant and follow the setup steps above. Back up your configuration before replacing an existing installation.
+Download the installation ZIP named `storage-assistant-0.4.0.zip` from the [release page](https://github.com/markfchapman/storage-assistant/releases/latest) and extract it into your Home Assistant configuration directory. Check that `/config/custom_components/storage_assistant/manifest.json` exists. Restart Home Assistant and follow the setup steps above. Back up your configuration before replacing an existing installation.
 
 ## Rooms and locations
 
-Open **Storage Assistant → Locations** to browse the areas you already have in Home Assistant. Select a room to see the storage inside it. For example, **Office → IKEA Kallax unit → D1** opens the contents of compartment D1. Use the path above the contents to go back up a level. **View all items** includes everything in the locations below you.
+Open **Storage Assistant → Locations** to browse your Home Assistant areas. Choose a room, then **Add sublocation**. Name it after the storage you use, such as a toolbox, pantry shelf or parts rack. Nest locations as needed, or store items directly in a room. **View all items** includes contents at every level below you.
 
-### Set up a Kallax in the office
+### Use the speaker's room
 
-1. Open **Office → Add sublocation** and name it **Kallax unit**.
-2. Expand **Create labelled compartments**. Enter the number of rows and columns on your unit and save. A four-by-four unit has rows A to D and columns 1 to 4.
-3. Open a compartment and tap **Add item**. The selected compartment becomes the item's usual home.
+Assign the voice device to its room in Home Assistant. Storage Assistant uses the area of the Assist satellite, including an area inherited from its device. When Assist only supplies the device, its area is used. A named room or room alias takes priority.
 
-![Four by four Kallax in the Office, showing occupied and empty compartments](docs/compartments.png)
+- In the office, say **“Store resistors in Parts Rack D1.”** The speaker's area supplies **Office**.
+- Say **“Store fuses in Parts Rack D1 in the garage”** to choose another room.
+- **“What's in Parts Rack D1?”** checks the speaker's room. **“Find resistors”** searches the whole home.
 
-You can do the same by voice.
+The room comes from the speaker's configuration. If Assist supplies no assigned area, commands use household-wide location matching. The sidebar and command action also have no speaker context. Include a room when creating a location there. If more than one location matches, specify the room and storage unit.
 
-- “Create a four by four Kallax unit in the office.”
-- “Store resistors in compartment D1 of the Kallax in the office.”
-- “What's in compartment D1 in the Kallax in the office?”
-- “Find resistors.”
+**Already have a unit?** Open it under **Other locations** or in its current room. Choose **Edit** and set **Inside** to the correct room to move the unit and everything in it. Do this before using a room's speaker to store things there. New locations are created inside the speaker's room.
 
-The grid is optional. You can create individual locations as you go, or nest boxes and drawers inside compartments. A complete rectangle of labels starting at A1 appears as a grid. Other locations appear as a list.
+### Optional compartment grids
 
-**Already have a Kallax?** Open it under **Other locations** or in its current room. Choose **Edit**, set **Inside** to **Office** and save. This moves the unit with its contents. Use **Edit → Add missing compartments** to fill in a grid without replacing existing drawers. Smaller dimensions never remove existing compartments.
+1. When adding a location, expand **Create labelled compartments**. On an existing unit, open **Edit → Compartment layout**.
+2. Choose whether letters run **Across the columns** or **Down the rows**. Enter the physical width in columns and depth in rows, from 1 to 26 each. Check the address preview before saving.
+3. Open a compartment and tap **Add item** to store something there. Use **Edit → Compartment label** to describe it in your own words, such as “Drawer”, “Cupboard” or “Pull-out bin”. Use **Add sublocation** for separate boxes or drawers that share one compartment.
+
+For example, **“Create a grid called Parts Rack five wide and seven deep”** creates 35 compartments, with A1 to E1 across the first row and A7 to E7 across the last. Substitute your own name and dimensions. To choose another room, say **“Create a grid called Seed Trays in the greenhouse three wide and four deep.”**
+
+![A user-defined parts rack with lettered columns, numbered rows and optional labels](docs/compartments.png)
+
+A complete rectangle starting at A1 appears as a grid. Other locations appear in a list. Entering dimensions fills missing compartments and preserves existing ones. To change the display direction without adding compartments, leave both dimensions blank. Existing labels and stored items stay together.
 
 Room names and voice aliases come from Home Assistant. Storage Assistant links a matching top-level location by name, ignoring case, and keeps its contents, photos and local aliases. Renaming a room in Home Assistant updates the paths automatically. When you delete an area, a room with stored items, usual homes, child locations or local details stays under **Other locations**. Empty rooms disappear. Adding storage locations never changes your Home Assistant areas.
 
@@ -65,9 +70,9 @@ The sidebar follows your active Home Assistant theme, including dark mode. You c
 
 | Say | Result |
 | --- | --- |
-| “Create a storage location called IKEA Kallax in the office.” | Sets up the cabinet before you fill it. |
-| “Store hard drives, IKEA Kallax cupboard A1.” | Saves the drives and creates any missing locations. |
-| “Store resistors IKEA Kalax drawer D one.” | Treats Kalax and Kallax alike, and D one as D1. |
+| “Create a storage location called Parts Rack in the office.” | Sets up the cabinet before you fill it. |
+| “Store hard drives, Parts Rack cupboard A1.” | Saves the drives and creates any missing locations. |
+| “Store resistors in Parts Rack drawer D one.” | Recognises D one as D1. |
 | “Store batteries here.” | Uses the speaking device’s Home Assistant area when available. |
 | “Store the multimeter in the red toolbox in the garage.” | Creates a location inside a location. |
 | “Also call the multimeter the meter.” | Adds a name you can search for. |
@@ -112,9 +117,9 @@ Try the following exchange on a speaker that supports continued conversations.
 >
 > **Assist** — Which location are we starting with?
 >
-> **You** — Kallax drawer D1.
+> **You** — Parts Rack drawer D1.
 >
-> **Assist** — Ready for office, IKEA Kallax, drawer D1. What are you storing?
+> **Assist** — Ready for office, Parts Rack, drawer D1. What are you storing?
 >
 > **You** — Resistors, capacitors and red LEDs.
 >
@@ -126,7 +131,7 @@ Try the following exchange on a speaker that supports continued conversations.
 >
 > **You** — Finished.
 
-Or start directly with **“Start tidying in Kallax drawer D1.”** Use commas or “and” to separate items in this mode. An existing item can pause the list for a move-or-add decision. After your answer the list continues. Finish or cancel before switching to other requests. Each accepted turn is saved immediately. Cancelling discards only pending work.
+Or start directly with **“Start tidying in Parts Rack drawer D1.”** Use commas or “and” to separate items in this mode. An existing item can pause the list for a move-or-add decision. After your answer the list continues. Finish or cancel before switching to other requests. Each accepted turn is saved immediately. Cancelling discards only pending work.
 
 Follow-ups use the same Assist conversation and device. They expire after four minutes of inactivity or a restart. If a speaker starts a new conversation instead, use an explicit single sentence such as “Also store resistors in D2”. The sidebar also supports follow-ups.
 

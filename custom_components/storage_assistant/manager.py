@@ -41,7 +41,7 @@ class Manager:
         self.undo = (owner, self.data, time.monotonic() + SESSION_SECONDS)
         self.data = new
 
-    async def command(self, raw, session_id, owner=None, area=None):
+    async def command(self, raw, session_id, owner=None, area=None, area_id=None):
         owner = owner or session_id
         async with self.lock:
             now = time.monotonic()
@@ -74,7 +74,7 @@ class Manager:
             if s.revision != self.data["revision"]:
                 s.last_at = ""
             draft = deepcopy(self.data)
-            dialogue = Dialogue(Inventory(draft), s, area)
+            dialogue = Dialogue(Inventory(draft, area_id), s, area)
             try:
                 reply = dialogue.turn(raw)
             except Problem as err:
@@ -147,10 +147,27 @@ class Manager:
                             )
                         used.update(ids)
                     inv.items[identifier]["spots"] = spots
-                elif "rows" in fields or "columns" in fields:
-                    inv.add_grid(
-                        identifier, fields.get("rows", 0), fields.get("columns", 0)
-                    )
+                else:
+                    place = inv.places[identifier]
+                    if "compartment_label" in fields:
+                        label = " ".join(fields["compartment_label"].split())
+                        if len(label) > 60:
+                            raise Problem(
+                                "Use a compartment label of up to 60 characters."
+                            )
+                        if label:
+                            place["compartment_label"] = label
+                        else:
+                            place.pop("compartment_label", None)
+                    if "rows" in fields or "columns" in fields:
+                        inv.add_grid(
+                            identifier,
+                            fields.get("rows", 0),
+                            fields.get("columns", 0),
+                            letters_across=fields.get("letters_across"),
+                        )
+                    elif "letters_across" in fields and not place.get("area_id"):
+                        place["letters_across"] = fields["letters_across"]
                 message = f"{'Created' if created else 'Updated'} {title}."
             else:
                 raise Problem("Unknown command.")

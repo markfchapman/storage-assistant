@@ -8,6 +8,8 @@ from homeassistant import config_entries, loader
 from homeassistant.components import conversation
 from homeassistant.core import Context, HomeAssistant
 from homeassistant.helpers import area_registry as ar
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import llm as ai
 
 from custom_components import storage_assistant as component
@@ -22,7 +24,11 @@ async def test_agent(tmp_path, monkeypatch):
     hass = HomeAssistant(str(tmp_path))
     loader.async_setup(hass)
     await ar.async_load(hass)
+    dr.async_setup(hass)
+    await dr.async_load(hass)
     hass.config_entries = config_entries.ConfigEntries(hass, {})
+    await hass.config_entries.async_initialize()
+    await er.async_load(hass)
     monkeypatch.setattr(
         config_entries.ConfigEntries, "async_forward_entry_setups", AsyncMock()
     )

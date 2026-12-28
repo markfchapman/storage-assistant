@@ -100,6 +100,8 @@ _FIELDS = {
     vol.Optional("aliases"): [str],
     vol.Optional("rows"): int,
     vol.Optional("columns"): int,
+    vol.Optional("letters_across"): bool,
+    vol.Optional("compartment_label"): str,
     vol.Optional("spots"): [
         {
             vol.Required("at"): str,
