@@ -151,6 +151,12 @@ label input,label select{font-weight:400}
 #form .row:last-child{margin-top:14px;border-top:1px solid var(--line);padding-top:18px}
 .danger,#error{color:color-mix(in srgb,var(--error-color,#db4030) 65%,var(--ink))}
 #error{font-weight:550;margin-top:8px}
+#delete-review{overflow-wrap:anywhere;line-height:1.5}
+#delete-review~:not(#error){display:none}
+#delete-review p{margin-top:12px}
+.rescue{margin-top:16px;border-radius:12px;padding:16px;background:var(--tint)}
+.rescue p{font-size:14px}
+#confirm-delete{background:color-mix(in srgb,currentColor 10%,var(--surface))}
 .push{margin-left:auto}
 #notice{display:none;position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--surface);border-radius:12px;box-shadow:0 6px 28px rgb(0 0 0 / .26);padding:12px 20px;z-index:10;max-width:85vw}
 #notice.show{display:block}
@@ -394,7 +400,7 @@ class StoragePanel extends HTMLElement {
       const {id,create,open,view,item}=button.dataset;
       if(button.hasAttribute("data-labels"))this.printLabels();
       else if(button.hasAttribute("data-types"))this.quickSetup(this.scope);
-      else if(open!==undefined)this.changeTab("places",open);
+      else if(open!==undefined)this.changeTab(this.data.places[open]?.catch_all?"items":"places",open);
       else if(view)this.changeTab("items",view);
       else if(item)this.editor("items",item);
       else if(create==="unit")this.quickSetup();
@@ -504,8 +510,9 @@ class StoragePanel extends HTMLElement {
     const room=!!this.data.places[id]?.area_id;
     return !this.source||(this.source==="ha"?room:!room);
   }
-  options(selected,exclude=null){
-    return this.paths.filter(([id])=>!exclude||!this.contains(id,exclude)).map(([id,path])=>
+  options(selected,exclude=null,forParent=false){
+    return this.paths.filter(([id])=>(!forParent||!this.data.places[id].catch_all)&&
+      (!exclude||!this.contains(id,exclude))).map(([id,path])=>
       `<option value="${esc(id)}" ${selected===id?"selected":""}>${esc(path)}</option>`).join("");
   }
   draw(){
@@ -515,11 +522,17 @@ class StoragePanel extends HTMLElement {
     const n=Object.keys(items).length;
     const rooms=Object.keys(places).filter(id=>places[id].area_id);
     const m=Object.keys(places).length-rooms.length;
-    const away=Object.values(items).filter(i=>i.spots.some(p=>p.at!==p.home)).length;
-    this.paths=Object.keys(places).map(id=>[id,this.path(id)]).sort((a,b)=>a[1].localeCompare(b[1],undefined,{numeric:true}));
+    const away=Object.values(items).filter(i=>i.spots.some(p=>p.at!==p.home&&!places[p.home].catch_all)).length;
+    const catchAll=Object.keys(places).find(id=>places[id].catch_all===1);
+    const waiting=catchAll?Object.values(items).filter(i=>i.spots.some(
+      s=>places[s.at].catch_all||places[s.home].catch_all)).length:0;
+    this.paths=Object.keys(places).map(id=>[id,this.path(id)]).sort(([a,x],[b,y])=>
+      (places[a].catch_all||0)-(places[b].catch_all||0)||x.localeCompare(y,undefined,{numeric:true}));
     this.$("main").classList.toggle("scanned",!!this.scanId);
     if(this.scanId)return this.drawScan();
-    this.$("#counts").innerHTML=`<span>${n} item${n===1?"":"s"}</span>${rooms.length?`<span>${rooms.length} room${rooms.length===1?"":"s"}</span>`:""}<span>${m} location${m===1?"":"s"}</span><button id="away">${away} to put away</button>`;
+    this.$("#counts").innerHTML=`<span>${n} item${n===1?"":"s"}</span>${rooms.length?`<span>${rooms.length} room${rooms.length===1?"":"s"}</span>`:""}<span>${m} location${m===1?"":"s"}</span><button id="away">${away} to put away</button>
+      ${waiting?`<button id="reassign">${waiting} to reassign</button>`:""}`;
+    if(waiting)this.$("#reassign").onclick=()=>{this.source="";this.changeTab("items",catchAll)};
     this.$("#away").onclick=()=>this.changeTab("items","away");
     this.root.querySelectorAll("[data-tab]").forEach(b=>{
       b.classList.toggle("active",b.dataset.tab===this.tab);
@@ -621,6 +634,11 @@ class StoragePanel extends HTMLElement {
     }else ids=(children.get(here)||[]).filter(id=>this.matchesSource(id));
     const row=id=>{
       const p=places[id], count=contents.get(id)?.size||0, sub=children.get(id)?.length||0;
+      if(p.catch_all){
+        const waiting=Object.values(items).filter(item=>item.spots.some(s=>this.contains(s.at,id)||this.contains(s.home,id))).length;
+        return open(id,`<span class="title">${this.thumbnail(p,"archive-outline")}<span>${esc(p.name)}<span class="sub">Review items from deleted locations</span></span></span>
+          <span class="detail">${number(waiting,"item")}</span>${glyph("chevron-right")}`);
+      }
       const preview=(search||promoted)?this.path(p.parent):(children.get(id)||[]).slice(0,3).map(k=>places[k].name).join(" · ")+(sub>3?" …":"");
       const label=[sub?number(sub,"location"):"",count?number(count,"item"):sub?"":"Empty"].filter(Boolean).join(" · ");
       return open(id,`<span class="title">${this.thumbnail(p,p.area_id?"home-outline":"archive-outline")}
@@ -677,12 +695,16 @@ class StoragePanel extends HTMLElement {
     let rows=[],head="";
     if(this.tab==="items"){
       head=heading(["Item","Current location","Usual home"]);
+      const holding=this.data.places[this.scope]?.catch_all;
       const lines=(spots,render)=>`<span class="cell">${spots.map(p=>`<span>${render(p)}</span>`).join("")}</span>`;
       for(const [id,i] of Object.entries(items).sort((a,b)=>a[1].name.localeCompare(b[1].name))){
-        const matches=i.spots.filter(s=>this.matchesSource(s.at)&&
-          (this.scope==="away"?s.at!==s.home:!this.scope||this.contains(s.at,this.scope)));
+        const matches=i.spots.filter(s=>{
+          if(!this.matchesSource(s.at))return false;
+          if(this.scope==="away")return s.at!==s.home&&!this.data.places[s.home].catch_all;
+          return !this.scope||this.contains(s.at,this.scope)||(holding&&this.contains(s.home,this.scope));
+        });
         if(!matches.length)continue;
-        const spots=this.source?matches:i.spots;
+        const spots=this.source||holding?matches:i.spots;
         const away=spots.some(p=>p.at!==p.home);
         if(!search([i.name,...i.aliases,...spots.flatMap(p=>[this.path(p.at),this.path(p.home)])].join(" ")))continue;
         const count=spots.length;
@@ -690,7 +712,7 @@ class StoragePanel extends HTMLElement {
           <span class="title">${this.thumbnail(i,"package-variant-closed",away)}
           <span>${esc(i.name)}${count>1?`<span class="sub">${count} locations</span>`:""}</span></span>
           ${lines(spots,p=>esc(this.path(p.at))+(p.qty!==null?` <b>× ${esc(p.qty)}</b>`:""))}
-          ${lines(spots,p=>p.at===p.home?`<small>At home</small>`:`<span class="flag">${esc(this.path(p.home))}</span>`)}
+          ${lines(spots,p=>this.data.places[p.home].catch_all?`<span class="flag">Choose a home</span>`:p.at===p.home?`<small>At home</small>`:`<span class="flag">${esc(this.path(p.home))}</span>`)}
           ${glyph("chevron-right")}</button>`);
       }
     }else{
@@ -699,6 +721,7 @@ class StoragePanel extends HTMLElement {
     }
     let empty=`<h2>No matches</h2><p>Try a different search or location.</p>`;
     if(this.source&&!this.query)empty=`<h2>No items here</h2><p>Try a different location or source.</p>`;
+    else if(!this.query&&this.data.places[this.scope]?.catch_all)empty=`<h2>All caught up</h2><p>No items here need reassigning.</p>`;
     else if(!this.query && !this.scope){
       if(this.tab==="history")empty=`<h2>No changes yet</h2><p>Your most recent 200 changes will appear here.</p>`;
       else empty=`<h2>Remember your first item</h2>
@@ -988,6 +1011,23 @@ class StoragePanel extends HTMLElement {
     });
     this.$("dialog").showModal();
   }
+  deletionReview(id){
+    const {places,items}=this.data;
+    const removed=new Set(Object.keys(places).filter(pid=>this.contains(pid,id)));
+    const affected=Object.values(items).filter(item=>item.spots.some(
+      s=>removed.has(s.at)||removed.has(s.home)));
+    const count=affected.length, nested=removed.size-1;
+    const destination=Object.values(places).find(p=>p.catch_all===1)?.name||"a new Catch-all";
+    return `<div class="top"><h2>Delete ${esc(placeTitle(places[id]))}?</h2></div>
+      <p>This removes <strong>${esc(this.path(id))}</strong>${nested?` and ${nested} nested location${nested===1?"":"s"}`:""}. Printed QR labels for ${nested?"these locations":"this location"} will stop working.</p>
+      ${count?`<div class="rescue"><strong>${count} item${count===1?"":"s"} will be kept</strong>
+        <p>${esc(affected.slice(0,5).map(i=>i.name).join(", "))}${count>5?` and ${count-5} more`:""}</p>
+        <p>Deleted current locations and usual homes will change to <strong>${esc(destination)}</strong>. Other locations and quantities stay the same.</p></div>`:
+        `<p>No items or usual homes are affected.</p>`}
+      <p class="muted">Use Undo last edit within four minutes and before the next change.</p>
+      <div class="row"><button type="button" id="back" class="secondary">Go back</button>
+        <button type="button" id="confirm-delete" class="danger push">${count?"Delete and keep items":"Delete location"}</button></div>`;
+  }
   editor(kind,id,parent=""){
     const dialog=this.$("dialog"),form=this.$("#form");
     const isItem=kind==="items",record=this.data[kind][id]||{};
@@ -1006,7 +1046,7 @@ class StoragePanel extends HTMLElement {
       ${room&&record.area_aliases?.length?`<p class="muted">Also known as ${esc(record.area_aliases.join(", "))}</p>`:""}
       <label>Other names for voice searches<input class="field" name="aliases" placeholder="Separate with commas" value="${esc(record.aliases?.join(", "))}"></label>
       ${isItem?`<div id="spots"></div><button type="button" id="another">${glyph("plus")}Another location</button>`:
-        `${room?"":`<label>Inside<select name="parent"><option value="">Home</option>${this.options(id?record.parent:parent,id)}</select></label>`}
+        `${room?"":`<label>Inside<select name="parent"><option value="">Home</option>${this.options(id?record.parent:parent,id,true)}</select></label>`}
         ${id?`<div class="row nested"><button type="button" id="child" class="secondary">${glyph("plus")}Add location here</button>
           <button type="button" id="contents">${glyph("magnify")}View contents</button></div>`:""}
         ${!room&&id&&(cellCode(record)||record.compartment_label)?`<label>Compartment type (optional)
@@ -1104,10 +1144,28 @@ class StoragePanel extends HTMLElement {
       finally{submit.disabled=false}
     };
     if(id&&!room)this.$("#delete").onclick=()=>{
-      if(confirm("Delete "+record.name+" from Storage Assistant?"))apply("delete",{kind,identifier:id});
+      if(isItem){
+        if(confirm("Delete "+record.name+" from Storage Assistant?"))apply("delete",{kind,identifier:id});
+        return;
+      }
+      const review=document.createElement("section");
+      review.id="delete-review";
+      review.innerHTML=this.deletionReview(id);
+      form.prepend(review);
+      error.textContent="";
+      const back=this.$("#back"),confirmDelete=this.$("#confirm-delete");
+      back.onclick=()=>{review.remove();this.$("#delete").focus()};
+      confirmDelete.onclick=async()=>{
+        back.disabled=confirmDelete.disabled=true;
+        await apply("delete",{kind,identifier:id,confirm_contents:true});
+        back.disabled=confirmDelete.disabled=false;
+      };
+      back.focus();
+      dialog.scrollTop=0;
     };
     form.onsubmit=e=>{
       e.preventDefault();
+      if(this.$("#delete-review"))return;
       const data=new FormData(form);
       const fields={kind,name:data.get("title"),aliases:data.get("aliases").split(",").map(s=>s.trim()).filter(Boolean)};
       if(id)fields.identifier=id;

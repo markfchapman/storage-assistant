@@ -87,3 +87,38 @@ async def test_household_read_only_labels():
     with pytest.raises(Unauthorized):
         websocket_contents(hass, connection, request)
     assert manager.data == before
+
+
+@pytest.mark.asyncio
+async def test_deleted_label_cannot_show_catch_all_and_undo_restores_it():
+    manager = Manager(AsyncMock(), None, {HOUSEHOLD_SCANS: True})
+    hass = SimpleNamespace(data={DOMAIN: manager})
+    await manager.command("Store keys in Rack A1", "demo")
+    inv = Inventory(manager.data)
+    label = inv.resolve("Rack A1")
+    connection = Mock(user=User("Reader", Mock(), is_active=True))
+    request = {"id": 1, "type": DOMAIN + "/contents", "location": label}
+    deletion = websocket._ws_schema(
+        {
+            "id": 2,
+            "type": DOMAIN + "/panel",
+            "action": "delete",
+            "fields": {
+                "kind": "places",
+                "identifier": inv.resolve("Rack"),
+                "confirm_contents": True,
+            },
+            "revision": manager.data["revision"],
+        }
+    )
+    with pytest.raises(Unauthorized):
+        websocket(hass, connection, deletion)
+    await manager.edit("delete", deletion["fields"], "panel", deletion["revision"])
+    websocket_contents(hass, connection, request)
+    connection.send_result.assert_not_called()
+    connection.send_error.assert_called_once_with(
+        1, "not_found", "Location unavailable."
+    )
+    await manager.command("undo", "panel")
+    websocket_contents(hass, connection, request)
+    connection.send_result.assert_called_once_with(1, inv.label_contents(label))

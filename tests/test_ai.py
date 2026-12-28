@@ -150,6 +150,39 @@ async def test_store_and_relocate(setup):
     )
 
 
+async def test_reassign_from_catch_all_without_location_permissions(setup):
+    _, manager, _, call = setup
+    await manager.sync_areas({"o": ("Office", [])})
+    await manager.command("Store 12 resistors in Parts rack D1 in Office", "demo")
+    unit = Inventory(manager.data).resolve("Parts rack")
+    await manager.edit(
+        "delete",
+        {"kind": "places", "identifier": unit, "confirm_contents": True},
+        "panel",
+        manager.data["revision"],
+    )
+    manager.options = {"fallback": AGENT, "allow_lookup": True, "allow_move": True}
+    assert (
+        "12 resistors in Catch-all"
+        in (await call("find", item="resistors")).data["result"]
+    )
+    assert (
+        await call("move", mode="move", item="resistors", location="New rack")
+    ).error
+    moved = await call(
+        "move",
+        mode="move",
+        item="resistors",
+        from_location="Catch all",
+        location="Office",
+    )
+    assert moved.data["changed"]
+    assert (
+        "12 resistors in Office"
+        in (await call("find", item="resistors")).data["result"]
+    )
+
+
 async def test_write_boundaries_and_concurrent_delivery(setup):
     _, manager, _, call = setup
     await asyncio.gather(

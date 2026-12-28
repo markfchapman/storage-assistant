@@ -212,6 +212,7 @@ class Inventory:
                     for k, p in self.places.items()
                     if not p["parent"]
                     and not p.get("area_id")
+                    and not p.get("catch_all")
                     and key(p["name"]) == key(title)
                 ]
                 if len(roots) == 1:
@@ -220,6 +221,29 @@ class Inventory:
                     pid = new_id()
                     self.places[pid] = {"parent": None, "aliases": []}
             self.places[pid].update(name=title, area_id=area_id, area_aliases=aliases)
+        for pid, place in self.places.items():
+            if place.get("catch_all") == 1:
+                self._name_catch_all(pid)
+
+    def _name_catch_all(self, pid):
+        """Keep this system location distinct from existing rooms and voice aliases."""
+        used = {
+            label
+            for other, place in self.places.items()
+            if other != pid and not place["parent"]
+            for label in self.labels(place)
+        }
+        root = self.places[pid]
+        title = root["name"]
+        number = 1
+        while key(title) in used or key(title.replace("-", " ")) in used:
+            number += 1
+            title = f"Catch-all {number}"
+        root.update(name=title, aliases=[title.replace("-", " ")])
+
+    def _check_storage(self, pid):
+        if pid and self.places[pid].get("catch_all"):
+            raise Problem("Catch-all is managed automatically. Move its items instead.")
 
     def path(self, pid):
         parts = []
@@ -274,6 +298,7 @@ class Inventory:
         title = location(title)
         if parent and parent not in self.places:
             raise Problem("I couldn't find the parent location.")
+        self._check_storage(parent)
         if any(
             p["parent"] == parent and key(title) in self.labels(p)
             for p in self.places.values()
@@ -290,6 +315,7 @@ class Inventory:
 
     def add_grid(self, pid, rows, columns, *, letters_across=None):
         """Fill missing cells without renaming or replacing an occupied drawer."""
+        self._check_storage(pid)
         if self.places[pid].get("area_id"):
             raise Problem("Create a shelving unit inside the room first.")
         if not 1 <= rows <= 26 or not 1 <= columns <= 26:
@@ -344,7 +370,7 @@ class Inventory:
                     if target in self.labels(p):
                         return [pid]
                     continue
-                if not self.in_speaker_room(pid):
+                if not p.get("catch_all") and not self.in_speaker_room(pid):
                     continue
             labels = self.labels(p)
             if target in labels:
@@ -425,6 +451,8 @@ class Inventory:
         spots = item["spots"]
 
         def spot(s):
+            if self.places[s["home"]].get("catch_all") and s["at"] != s["home"]:
+                return self.say(s["at"]) + ", awaiting a new home"
             home = f", usually in {self.say(s['home'])}" if s["at"] != s["home"] else ""
             return self.say(s["at"]) + home
 
@@ -477,17 +505,21 @@ class Inventory:
         )
 
     def away(self):
-        lines = [
-            f"{i['name']} from {self.say(s['at'])} back to {self.say(s['home'])}"
-            for i in self.items.values()
-            for s in i["spots"]
-            if s["at"] != s["home"]
-        ]
-        return (
-            "Put " + spoken(lines) + "."
-            if lines
-            else "Everything is in its usual place."
-        )
+        lines, unassigned = [], []
+        for item in self.items.values():
+            for s in item["spots"]:
+                if self.places[s["home"]].get("catch_all"):
+                    unassigned.append(f"{item['name']} in {self.say(s['at'])}")
+                elif s["at"] != s["home"]:
+                    lines.append(
+                        f"{item['name']} from {self.say(s['at'])} back to {self.say(s['home'])}"
+                    )
+        reply = []
+        if lines:
+            reply.append("Put " + spoken(lines) + ".")
+        if unassigned:
+            reply.append("Choose a new home for " + spoken(unassigned) + ".")
+        return " ".join(reply) or "Everything is in its usual place."
 
     def edit(self, kind, identifier, title, aliases, parent=None, photo=None):
         records = self.items if kind == "items" else self.places
@@ -507,10 +539,12 @@ class Inventory:
         if len(fields["aliases"]) > 16:
             raise Problem("Please use 16 aliases or fewer.")
         if kind == "places":
+            self._check_storage(identifier)
             if parent and (
                 parent not in records or parent in self.descendants(identifier)
             ):
                 raise Problem("A location can't go inside itself.")
+            self._check_storage(parent)
             fields["parent"] = parent
 
         def labels(entry):
@@ -539,19 +573,71 @@ class Inventory:
             else:
                 record.pop("photo", None)
 
+    def _rescue_spots(self, spots, removed, slots):
+        """Keep separate batches editable even when several lose their location."""
+        used = {s[field] for s in spots for field in ("home", "at")}
+        for spot in spots:
+            lost = [field for field in ("home", "at") if spot[field] in removed]
+            if not lost:
+                continue
+            # Reuse the other end of this batch if it is already in Catch-all.
+            target = next(
+                (pid for pid in slots if pid in (spot["at"], spot["home"])), None
+            )
+            if not target:
+                target = next((pid for pid in slots if pid not in used), None)
+            if not target:
+                number = len(slots) + 1
+                if slots:
+                    target = self._insert_place(f"Batch {number}", slots[0])
+                else:
+                    target = self._insert_place("Catch-all", None)
+                    self._name_catch_all(target)
+                self.places[target]["catch_all"] = number
+                slots.append(target)
+            used.add(target)
+            for field in lost:
+                spot[field] = target
+
+    def delete_location(self, identifier, *, confirm_contents=False):
+        """Remove a whole storage unit and preserve affected inventory references."""
+        if identifier not in self.places:
+            raise Problem("That entry no longer exists.")
+        removed = self.descendants(identifier)
+        for pid in removed:
+            self._check_storage(pid)
+            if self.places[pid].get("area_id"):
+                raise Problem("Manage this room in Home Assistant's area settings.")
+        affected = [
+            item
+            for item in self.items.values()
+            if any(s["at"] in removed or s["home"] in removed for s in item["spots"])
+        ]
+        if (affected or len(removed) > 1) and not confirm_contents:
+            raise Problem(
+                "Review the contents and confirm deletion in Storage Assistant."
+            )
+        message = f"Removed {self.path(identifier)}."
+        for pid in removed:
+            del self.places[pid]
+        if affected:
+            slots = sorted(
+                (pid for pid, p in self.places.items() if p.get("catch_all")),
+                key=lambda pid: self.places[pid]["catch_all"],
+            )
+            for item in affected:
+                self._rescue_spots(item["spots"], removed, slots)
+            count = len(affected)
+            message += f" Review {count} item{'s' if count != 1 else ''} in {self.path(slots[0])}."
+        return message
+
     def delete(self, kind, identifier):
         records = self.items if kind == "items" else self.places
         if identifier not in records:
             raise Problem("That entry no longer exists.")
-        if records[identifier].get("area_id"):
-            raise Problem("Manage this room in Home Assistant's area settings.")
-        if kind == "places" and (
-            len(self.descendants(identifier)) > 1
-            or any(
-                identifier in (s["home"], s["at"])
-                for i in self.items.values()
-                for s in i["spots"]
-            )
-        ):
-            raise Problem("Move the contents and usual homes first.")
-        return records.pop(identifier)["name"]
+        title = records[identifier]["name"]
+        if kind == "places":
+            self.delete_location(identifier)
+        else:
+            del records[identifier]
+        return title

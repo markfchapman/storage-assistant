@@ -135,6 +135,7 @@ def websocket_contents(hass, connection, msg):
 _FIELDS = {
     vol.Required("kind"): vol.In(["items", "places"]),
     vol.Optional("identifier"): str,
+    vol.Optional("confirm_contents"): bool,
     vol.Optional("name"): str,
     vol.Optional("parent"): str,
     vol.Optional("photo"): str,

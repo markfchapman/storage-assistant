@@ -183,6 +183,162 @@ async def test_grid_and_manual_edit(manager, say):
         await manager.edit("save", {"kind": "places", "name": "desk"}, "panel", 0)
 
 
+async def delete_location(manager, pid, revision=None):
+    return await manager.edit(
+        "delete",
+        {"kind": "places", "identifier": pid, "confirm_contents": True},
+        "panel",
+        manager.data["revision"] if revision is None else revision,
+    )
+
+
+async def test_remove_unit_recovers_nested_batches_and_undo(manager, say):
+    await manager.sync_areas({"office": ("Office", [])})
+    inv = Inventory(manager.data)
+    room = inv.resolve("Office")
+    rack = inv.add_place("Parts rack", room)
+    inv.add_grid(rack, 7, 5, letters_across=True)
+    drawer = inv.resolve("D1")
+    inv.places[drawer]["compartment_label"] = "Drawer"
+    box = inv.add_place("Tin", drawer)
+    elsewhere = inv.add_place("Toolbox", room)
+    inv.items["parts"] = {
+        "name": "Resistors",
+        "aliases": ["Components"],
+        "photo": "data:image/jpeg;base64,YQ==",
+        "spots": [
+            {"at": box, "home": drawer, "qty": 25},
+            {"at": rack, "home": rack, "qty": None},
+            {"at": elsewhere, "home": elsewhere, "qty": 7},
+        ],
+    }
+    before = deepcopy(manager.data)
+    label = inv.label_contents(drawer)
+    message = await delete_location(manager, rack)
+    assert "1 item in Catch-all" in message
+    assert manager.store.data == manager.data
+    inv = Inventory(manager.store.data, "office")
+    holding = inv.resolve("catch all")
+    batch = inv.resolve("Catch-all Batch 2")
+    assert set(inv.places) == {holding, batch, room, elsewhere}
+    expected = deepcopy(before["items"])
+    expected["parts"]["spots"][0].update(at=holding, home=holding)
+    expected["parts"]["spots"][1].update(at=batch, home=batch)
+    assert inv.items == expected
+    assert "Resistors" in inv.contents("Catch-all")
+    assert "25 in Catch-all" in (await say("Find components")).text
+    assert "Undone" in (await say("Undo last storage change", "panel")).text
+    assert manager.data["places"] == before["places"]
+    assert manager.data["items"] == before["items"]
+    assert Inventory(manager.data).label_contents(drawer) == label
+
+
+async def test_lost_home_or_current_location_only(manager, say):
+    await say("Store keys in Desk")
+    await say("Take keys to Hall")
+    await say("Store 3 batteries in Garage")
+    await say("Take batteries to Desk")
+    inv = Inventory(manager.data)
+    desk, hall, garage = map(inv.resolve, ("Desk", "Hall", "Garage"))
+    await delete_location(manager, desk)
+    inv = Inventory(manager.data)
+    holding = inv.resolve("Catch-all")
+    assert inv.item("keys")["spots"] == [{"at": hall, "home": holding, "qty": None}]
+    assert inv.item("batteries")["spots"] == [{"at": holding, "home": garage, "qty": 3}]
+    assert (
+        "Choose a new home for keys in Hall"
+        in (await say("What needs putting away?")).text
+    )
+    assert "new home" in (await say("Where do keys belong?")).text
+    assert "new home" in (await say("Put keys back")).text
+    assert "Hall" in (await say("Find keys")).text
+    await say("Put batteries back")
+    await say("Move keys to Garage")
+    assert Inventory(manager.data).item("batteries")["spots"][0]["at"] == garage
+    assert not Inventory(manager.data).label_contents(holding)["items"]
+    assert "Everything" in (await say("What needs putting away?")).text
+
+
+async def test_repeated_deletion_reuses_slots_and_keeps_batches_editable(manager, say):
+    await say("Store 5 screws in Rack")
+    await say("Also store screws in Cabinet")
+    await say("Store pliers in Cabinet")
+    inv = Inventory(manager.data)
+    rack, cabinet = inv.resolve("Rack"), inv.resolve("Cabinet")
+    await delete_location(manager, rack)
+    holding = Inventory(manager.data).resolve("Catch-all")
+    await say("Take pliers to Catch-all")
+    await delete_location(manager, cabinet)
+    inv = Inventory(manager.data)
+    assert len(inv.places) == 2
+    assert inv.item("pliers")["spots"] == [
+        {"at": holding, "home": holding, "qty": None}
+    ]
+    iid = inv.item_id("screws")
+    await manager.edit(
+        "save",
+        {"kind": "items", "identifier": iid, **inv.items[iid]},
+        "panel",
+        manager.data["revision"],
+    )
+    await say("Move screws from Catch all Batch 2 to Garage")
+    await say("Move screws from Catch-all to Hall")
+    assert "5 in Hall" in (await say("Find screws")).text
+    assert "unknown quantity in Garage" in (await say("Find screws")).text
+
+
+async def test_delete_confirmation_protection_and_name_collision(manager, say):
+    await manager.sync_areas({"office": ("Office", [])})
+    await say("Store coins in Catch-all")
+    await say("Store pins in Tray")
+    inv = Inventory(manager.data)
+    office, original, tray = map(inv.resolve, ("Office", "Catch-all", "Tray"))
+    revision = manager.data["revision"]
+    await say("Store tacks in Tray")
+    before = deepcopy(manager.data)
+    with pytest.raises(Problem, match="Refresh"):
+        await delete_location(manager, tray, revision)
+    with pytest.raises(Problem, match="confirm"):
+        await manager.edit(
+            "delete",
+            {"kind": "places", "identifier": tray},
+            "panel",
+            manager.data["revision"],
+        )
+    with pytest.raises(Problem, match="Home Assistant"):
+        await delete_location(manager, office)
+    assert manager.data == before
+    await delete_location(manager, tray)
+    inv = Inventory(manager.data)
+    root = inv.resolve("Catch-all 2")
+    assert inv.resolve("Catch-all") == original
+    assert inv.item("coins")["spots"][0]["at"] == original
+    assert inv.item("pins")["spots"][0]["at"] == root
+    with pytest.raises(Problem, match="automatically"):
+        await delete_location(manager, root)
+    with pytest.raises(Problem, match="automatically"):
+        inv.edit("places", root, "Mine", [])
+    with pytest.raises(Problem, match="automatically"):
+        inv.edit("places", original, "Mine", [], root)
+    with pytest.raises(Problem, match="automatically"):
+        inv.add_place("Bin", root)
+    with pytest.raises(Problem, match="automatically"):
+        inv.add_grid(root, 2, 2)
+    await manager.sync_areas({"office": ("Office", []), "new": ("Catch-all 2", [])})
+    inv = Inventory(manager.data)
+    assert inv.places[inv.resolve("Catch-all 2")]["area_id"] == "new"
+    assert inv.resolve("Catch all 3") == root
+    assert "area_id" not in inv.places[root]
+
+
+async def test_empty_unit_has_no_catch_all(manager):
+    inv = Inventory(manager.data)
+    rack = inv.add_place("Rack")
+    inv.add_grid(rack, 2, 2)
+    await delete_location(manager, rack)
+    assert not manager.data["places"]
+
+
 async def test_room_setup_and_edit_types(manager):
     await manager.sync_areas({"o": ("Office", []), "g": ("Garage", [])})
     fields = {

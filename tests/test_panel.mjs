@@ -62,6 +62,52 @@ test("item filters apply to each current batch and combine with room and search"
   assert.doesNotMatch(list.innerHTML,/Keys/);
 });
 
+test("deletion review counts each item once and includes nested and borrowed items",()=>{
+  const {panel}=fixture();
+  panel.data.items.keys.spots[0].at="unit";
+  panel.data.items.cable={name:"<cable>",aliases:[],spots:[{home:"cell",at:"loose",qty:null}]};
+  const review=panel.deletionReview("unit");
+  assert.match(review,/1 nested location\b/);
+  assert.match(review,/2 items will be kept/);
+  assert.match(review,/Keys, &lt;cable&gt;/);
+  assert.doesNotMatch(review,/<cable>/);
+  assert.match(review,/Catch-all/);
+  assert.match(review,/QR labels/);
+  assert.match(review,/Delete and keep items/);
+  assert.match(panel.deletionReview("room"),/2 nested locations/);
+  delete panel.data.items.cable;
+  assert.match(panel.deletionReview("loose"),/No items or usual homes are affected/);
+});
+
+test("Catch-all shows missing homes and current locations without unrelated batches",()=>{
+  const {panel,list}=fixture();
+  const {places,items}=panel.data;
+  places.unit.catch_all=1;
+  places.unit.name="Catch-all";
+  places.unit.parent=null;
+  places.cell.catch_all=2;
+  items.cable={name:"Cable",aliases:[],spots:[{home:"unit",at:"room",qty:3}]};
+  items.chips={name:"Chips",aliases:[],spots:[{home:"loose",at:"cell",qty:5}]};
+  panel.scope="unit";
+  panel.tab="items";
+  panel.drawList();
+  assert.match(list.innerHTML,/Keys/);
+  assert.match(list.innerHTML,/Cable/);
+  assert.match(list.innerHTML,/Chips/);
+  assert.match(list.innerHTML,/Choose a home/);
+  assert.doesNotMatch(list.innerHTML,/× 2/);
+  assert.doesNotMatch(panel.options("",null,true),/value="(unit|cell)"/);
+  panel.scope="away";
+  panel.drawList();
+  assert.match(list.innerHTML,/Chips/);
+  assert.doesNotMatch(list.innerHTML,/Cable/);
+  panel.tab="places";
+  panel.scope="";
+  panel.drawList();
+  assert.match(list.innerHTML,/Review items from deleted locations/);
+  assert.match(list.innerHTML,/3 items/);
+});
+
 test("a delayed previous scan cannot overwrite the current read-only result",async()=>{
   const {panel,list}=fixture();
   panel.admin=false;

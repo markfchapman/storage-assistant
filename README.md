@@ -4,7 +4,7 @@
 
 Remember where you put things with Home Assistant Assist. Say **“Store resistors in Parts Rack drawer D1”** and later **“Find resistors.”** A single household inventory holds locations, quantities, photos and recent changes on your Home Assistant server.
 
-**Version 0.8.0** · English · Home Assistant Core 2026.12 or newer · Tested with Core 2026.12.3
+**Version 0.9.0** · English · Home Assistant Core 2026.12 or newer · Tested with Core 2026.12.3
 
 ![Storage Assistant in dark mode showing rooms and storage locations](docs/inventory.png)
 
@@ -55,7 +55,7 @@ Say **“Storage Assistant status”** to check the connection and assigned room
 
 ## Manual installation
 
-Download the installation ZIP named `storage-assistant-0.8.0.zip` from the [release page](https://github.com/markfchapman/storage-assistant/releases/latest) and extract it into your Home Assistant configuration directory. Check that `/config/custom_components/storage_assistant/manifest.json` exists. Restart Home Assistant and follow the setup steps above. Back up your configuration before replacing an existing installation.
+Download the installation ZIP named `storage-assistant-0.9.0.zip` from the [release page](https://github.com/markfchapman/storage-assistant/releases/latest) and extract it into your Home Assistant configuration directory. Check that `/config/custom_components/storage_assistant/manifest.json` exists. Restart Home Assistant and follow the setup steps above. Back up your configuration before replacing an existing installation.
 
 ## Rooms and locations
 
@@ -102,6 +102,16 @@ A complete rectangle starting at A1 appears as a grid. Other locations appear in
 Room names and voice aliases come from Home Assistant. Storage Assistant links a matching top-level location by name, ignoring case, and keeps its contents, photos and local aliases. Renaming a room in Home Assistant updates the paths automatically. When you delete an area, a room with stored items, usual homes, child locations or local details stays under **Other locations**. Empty rooms disappear. Adding storage locations never changes your Home Assistant areas.
 
 The sidebar follows your active Home Assistant theme, including dark mode. You can switch themes without reloading the panel.
+
+### Delete a unit and keep its items
+
+In **Locations**, open a unit or compartment and choose **Edit → Delete**. Review the number of nested locations and the affected items. Choose **Delete and keep items** to remove the unit and its sublocations. Their QR labels stop working. To reverse the deletion, use **Undo last edit** in the same account within four minutes, before another change or restart.
+
+![Deletion preview for a unit with 35 nested locations and three affected items](docs/catch-all.png)
+
+Storage Assistant creates a protected **Catch-all** location the first time it needs one. It replaces only the current locations and usual homes that were deleted. For example, if you took a multimeter to the kitchen and deleted its usual drawer, it still shows up in the kitchen. If you already have a location called Catch-all, the automatic one gets a separate name.
+
+Select **to reassign** at the top of the inventory to review the affected items. Open an item to choose its new home or current location, or say **“Move multimeter to the toolbox.”** Counts, photos and aliases stay with each item. Multiple batches stay separate under Catch-all, with extra entries such as **Batch 2** so you can move each independently.
 
 ## Printable labels
 

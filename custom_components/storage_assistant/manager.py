@@ -140,7 +140,11 @@ class Manager:
             if kind not in ("places", "items"):
                 raise Problem("Unknown record type.")
             identifier = fields.get("identifier")
-            if command == "delete":
+            if command == "delete" and kind == "places":
+                message = inv.delete_location(
+                    identifier, confirm_contents=fields.get("confirm_contents") is True
+                )
+            elif command == "delete":
                 message = f"Removed {inv.delete(kind, identifier)}."
             elif command == "set_types":
                 if kind != "places" or not fields.get("compartment_labels"):

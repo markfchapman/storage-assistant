@@ -226,7 +226,13 @@ class Dialogue:
             text,
         ):
             item = self.inv.item(m[1] or m[2])
-            homes = spoken(self.inv.say(p["home"]) for p in item["spots"])
+            homes = spoken(
+                self.inv.say(p["home"])
+                for p in item["spots"]
+                if not self.inv.places[p["home"]].get("catch_all")
+            )
+            if not homes:
+                return self.respond(f"Please choose a new home for {item['name']}.")
             return self.respond(f"I usually keep {item['name']} in {homes}.")
         if m := match(
             r"(?:also call|add an alias for) (.+?) (?:as |called )?(.+)", text
@@ -573,6 +579,8 @@ class Dialogue:
             if action == "return":
                 choices = [p for p in spots if p["at"] != p["home"]]
                 if not choices:
+                    if any(inv.places[p["home"]].get("catch_all") for p in spots):
+                        raise Problem(f"Please choose a new home for {item['name']}.")
                     return f"{item['name']} is already home."
             if r.source:
                 try:
@@ -619,6 +627,8 @@ class Dialogue:
         elif action in ("take", "return", "move"):
             if action == "return":
                 pid = spot["home"]
+                if inv.places[pid].get("catch_all"):
+                    raise Problem(f"Please choose a new home for {item['name']}.")
             if any(p != spot and pid in (p["at"], p["home"]) for p in spots):
                 raise Problem(
                     "Another batch already uses that location. Please choose a different one."
