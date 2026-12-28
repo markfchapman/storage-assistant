@@ -1,6 +1,7 @@
 """English storage commands and short-lived, per-conversation follow-ups."""
 
 import re
+from copy import deepcopy
 from dataclasses import dataclass, field
 
 from .corrections import NO, YES, Correction, proposal
@@ -23,6 +24,8 @@ from .inventory import (
     spoken,
 )
 
+MAX_STORE_ITEMS = 20
+
 
 @dataclass
 class Request:
@@ -33,6 +36,7 @@ class Request:
     qty: int | None = None
     consumable: bool = False
     tags: list[str] | None = None
+    items: list[Request] | None = None
 
 
 @dataclass
@@ -41,6 +45,7 @@ class Session:
     correction: Correction | None = None
     correction_context: tuple | None = None
     question: str = ""
+    item_index: int = 0
     queue: list[Request] = field(default_factory=list)
     tidy: bool = False
     room: str = ""
@@ -92,7 +97,9 @@ STORE_PREFIX = (
     r"(?:store|stored|put|keep|left|placed|add) "
 )
 TAG_CLAUSE = re.compile(
-    r"(?:, *(?:and )?| and | then )(?:then )?tag (?:it|them)\b(.*)", re.I
+    r"(?:, *(?:and )?| and | then )(?:then )?tag "
+    r"(?:it|them(?: all| both)?|all of them|both(?: of them)?)\b(.*)",
+    re.I,
 )
 
 
@@ -159,6 +166,49 @@ def split_location(raw, inv):
         if inv.place_matches(tail):
             return " ".join(words[:i]), tail
     return raw, ""
+
+
+ITEM_SEPARATOR = re.compile(r",\s*(?:and )?|\s+and\s+", re.I)
+
+
+def store_entries(parts, action="store"):
+    entries = []
+    for part in parts:
+        title, qty = counted(part)
+        entries.append(Request(action, title, qty=qty))
+    return entries
+
+
+def store_list(body, inv, action="store", tags=None, *, allow_missing=False):
+    """Recognise a list before a shared destination, keeping comma-only addresses."""
+    if address := match(r"(.+?) (?:in(?:to)?|inside|at|on|to) (.+)", body):
+        titles, destination = address.groups()
+    elif allow_missing and re.search(r" and [^,]+$", body, re.I):
+        titles, destination = body, ""
+    else:
+        return None
+    parts = ITEM_SEPARATOR.split(titles)
+    if len(parts) < 2:
+        return None
+    if len(titles) <= 120 and inv.item_id(titles):
+        return None
+    # "Store keys, top drawer in Office" is an existing single-item shortcut.
+    if len(parts) == 2 and "," in titles and not re.search(r"\band\b", titles, re.I):
+        second = parts[1].strip()
+        if second and (
+            inv.place_matches(second)
+            or re.search(
+                r"\b(?:drawer|cupboard|cabinet|shelf|box|compartment|[a-z]\d+)\b",
+                second,
+                re.I,
+            )
+        ):
+            return None
+    if len(parts) > MAX_STORE_ITEMS:
+        raise Problem(f"Please store up to {MAX_STORE_ITEMS} items at a time.")
+    return Request(
+        "store", "", destination, tags=tags, items=store_entries(parts, action)
+    )
 
 
 def split_source(raw):
@@ -537,7 +587,11 @@ class Dialogue:
             if qty is None and match(r"(?:a|an|another) .+", m[2]):
                 qty = 1
             return self.run(Request(action, title, source=source, qty=qty))
-        if m := match(r"store (.+?) in (.+) as (?:a )?consumable", text):
+        if m := match(r"store (.+?) in (.+) as (?:a )?consumables?", text):
+            if group := store_list(f"{m[1]} in {m[2]}", self.inv, tags=tags):
+                for entry in group.items:
+                    entry.consumable = True
+                return self.run(group)
             title, qty = counted(m[1])
             return self.run(
                 Request("store", title, m[2], qty=qty, consumable=True, tags=tags)
@@ -574,10 +628,21 @@ class Dialogue:
                     "item",
                     "What item would you like to store?",
                 )
+            if group := store_list(body, self.inv, action, tags, allow_missing=True):
+                return self.run(group)
             item, dest = split_location(body, self.inv)
             title, qty = counted(item)
             return self.run(Request(action, title, dest, qty=qty, tags=tags))
         if m := match(STORE_PREFIX + r"(.+)", text):
+            action = "add" if m[1] else "store"
+            if group := store_list(
+                m[2],
+                self.inv,
+                action,
+                tags,
+                allow_missing=not s.tidy and bool(match(r"(?:also )?store .+", text)),
+            ):
+                return self.run(group)
             item, dest = split_location(m[2], self.inv)
             if (
                 not s.tidy
@@ -588,9 +653,7 @@ class Dialogue:
             if s.tidy and not dest and not tags:
                 return self.batch(item)
             title, qty = counted(item)
-            return self.run(
-                Request("add" if m[1] else "store", title, dest, qty=qty, tags=tags)
-            )
+            return self.run(Request(action, title, dest, qty=qty, tags=tags))
         if s.tidy:
             return self.batch(text)
         return None
@@ -626,17 +689,18 @@ class Dialogue:
 
     def batch(self, text):
         text = re.sub(r"^(?:yes[, ]+|and )", "", text, flags=re.IGNORECASE)
-        parts = re.split(r",\s*(?:and )?|\s+and\s+", text, flags=re.IGNORECASE)
-        requests = []
-        for part in parts:
-            title, qty = counted(part)
-            requests.append(Request("store", title, qty=qty))
+        requests = store_entries(ITEM_SEPARATOR.split(text))
         self.s.queue.extend(requests[1:])
         return self.run(requests[0])
 
     def follow_up(self, text):
         s = self.s
-        r = s.pending
+        pending = s.pending
+        r = (
+            pending.items[s.item_index]
+            if pending.items and s.question != "destination"
+            else pending
+        )
         if r.action in ("store", "add") and s.question in ("item", "destination"):
             text, tags = split_store_tags(text)
             if tags:
@@ -645,6 +709,13 @@ class Dialogue:
             answer = re.sub(
                 r"^(?:(?:it is|it's) )?(?:called |named )?", "", text, flags=re.I
             )
+            if group := store_list(
+                answer, self.inv, r.action, r.tags, allow_missing=True
+            ):
+                group.destination = group.destination or r.destination
+                s.pending = None
+                s.question = ""
+                return self.run(group)
             item, dest = split_location(answer, self.inv)
             r.item, r.qty = counted(item)
             r.destination = dest or r.destination
@@ -676,7 +747,7 @@ class Dialogue:
                 r.destination = re.sub(r"^(?:in|to) ", "", text, flags=re.IGNORECASE)
         s.pending = None
         s.question = ""
-        return self.run(r)
+        return self.run(pending)
 
     def run(self, request, *, confirmed=False):
         if request.tags and not self.allow_tags:
@@ -704,13 +775,17 @@ class Dialogue:
                     "alias",
                     correction.question(
                         self.inv,
-                        request.action,
-                        request.item,
+                        "store_many" if request.items else request.action,
+                        spoken(entry.item for entry in request.items)
+                        if request.items
+                        else request.item,
                         request.destination,
                         request.qty,
                         request.tags,
                     ),
                 )
+        if request.items:
+            return self.store_many(request)
         if request.action == "contents":
             return self.respond(self.inv.contents(request.destination))
         if request.action == "find":
@@ -737,6 +812,60 @@ class Dialogue:
                 break
             request = self.s.queue.pop(0)
         return self.respond(" ".join(messages))
+
+    def store_many(self, request):
+        """Stage the whole list until every location, move and count is settled."""
+        # A correction may already have been confirmed on this turn. Keep the
+        # placements separate so saving that alias cannot save part of the list.
+        trial = deepcopy(self.inv)
+        target = self.s.target
+        if request.destination:
+            try:
+                target = trial.lookup_place(request.destination)
+            except Ambiguous as err:
+                return self.ask(request, "destination", str(err))
+            except Problem:
+                target = trial.resolve(request.destination, create=True)
+        if not target:
+            return self.ask(request, "destination", "Where should I put these items?")
+
+        dialogue = Dialogue(trial, Session(target=target))
+        seen = set()
+        titles = []
+        for index, entry in enumerate(request.items):
+            if trial.item_id(entry.item) in seen:
+                raise Problem(f"Please list {entry.item} only once.")
+            response = dialogue.apply(entry)
+            if isinstance(response, Reply):
+                self.s.item_index = index
+                return self.ask(request, dialogue.s.question, response.text)
+            iid = trial.item_id(entry.item)
+            seen.add(iid)
+            item = trial.items[iid]
+            title = item["name"]
+            if entry.qty and any(
+                p["at"] == target and p["qty"] == entry.qty for p in item["spots"]
+            ):
+                titles.append(f"{entry.qty} {title}")
+            else:
+                titles.append(title)
+            if request.tags:
+                trial.update_tags(title, "add", request.tags)
+
+        message = f"I have {spoken(titles)} in {trial.say(target)}."
+        if request.tags:
+            message += f" All tagged with {spoken(request.tags)}."
+        if trial.data != self.inv.data:
+            self.inv.items.update(trial.items)
+            self.inv.places.update(trial.places)
+            self.changes.append(message)
+        else:
+            message += " Nothing changed."
+        self.s.last_item = self.s.last_at = ""
+        if self.s.tidy:
+            self.s.total += len(dialogue.changes)
+            self.s.visited.add(target)
+        return self.respond(message)
 
     def apply(self, r):
         inv, s = self.inv, self.s

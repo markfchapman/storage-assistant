@@ -49,6 +49,7 @@ Assign a speaker to its Home Assistant area to leave the room out of commands. Y
 | Try saying | What happens |
 | --- | --- |
 | “Store the multimeter in the red toolbox in the garage.” | Records the toolbox as its usual home. |
+| “Store the torch, tent pegs and camping stove in Parts Rack A1 and tag them all as camping.” | Saves three separate items with a shared location and tag. |
 | “Take the multimeter to the office.” | Changes its current location and remembers where it belongs. |
 | “What needs putting away?” | Lists items away from home and where to return them. |
 | “I've put the multimeter back.” | Marks it as back in the toolbox. |
@@ -60,7 +61,7 @@ Use **move** for a permanent change. With the local agent or sidebar, try **“S
 
 Open an item in **Items**, enter tags such as `Camping, Prepping` or tap existing tags, then choose **Save item**. Select **All tags → Camping** to see every item with that tag and where it is. You can also ask **“List items tagged camping.”** ChatGPT uses the **Search inventory** permission.
 
-**“Store the torch in Parts Rack A1 and tag it as camping and prepping.”** With ChatGPT, enable **Add items** and **Change item tags** in Storage Assistant’s settings, then start a new conversation. The item, location and tags save together. You can leave **Create locations** off when using an existing compartment.
+**“Store the torch in Parts Rack A1 and tag it as camping and prepping.”** With ChatGPT, enable **Add items** and **Change item tags** in Storage Assistant’s settings, then start a new conversation. You can also [store several items together](https://github.com/markfchapman/storage-assistant/blob/main/docs/guide.md#store-several-items-together). The list and any shared tags save in one change. You can leave **Create locations** off when using an existing compartment.
 
 For an existing item, try **“Tag the torch as camping and prepping”** or **“Remove the camping tag from the torch.”** Other tags stay in place. [Voice tag guide](https://github.com/markfchapman/storage-assistant/blob/main/docs/guide.md#change-item-tags-by-voice)
 

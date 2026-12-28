@@ -1442,6 +1442,7 @@ class StoragePanel extends HTMLElement {
       ["Store resistors in Parts Rack D1","Assist uses the speaker’s assigned room. Include the room when using this panel."],
       ["Store resistors in drawer D2","Say “move” to change the home or “add” to keep both."],
       ["Find resistors","Hear each current location and any different usual home."],
+      ["Store the torch, tent pegs and camping stove in Parts Rack A1 and tag them all as camping","Stores three separate items together. Leave out the tag instruction to store without tags."],
       ["Store the torch in Parts Rack A1 and tag it as camping and prepping","Enable Change item tags. For ChatGPT, also enable Add items."],
       ["Tag the torch as camping and prepping","Add tags to a saved item with Change item tags enabled."],
       ["Remove the camping tag from the torch","Keep the torch and its other tags."],

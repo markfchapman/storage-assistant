@@ -13,7 +13,15 @@ from .ai_inventory import Turn, apply_change, confirm_alias, lookup, offer_alias
 from .const import DOMAIN
 from .conversation import speaker_area
 from .inventory import MAX_TAGS, Inventory, Problem, clean, key, requested_tags
-from .speech import TAG_CLAUSE, command_text, storage_phrase
+from .speech import (
+    MAX_STORE_ITEMS,
+    STORE_PREFIX,
+    TAG_CLAUSE,
+    command_text,
+    match,
+    storage_phrase,
+    store_list,
+)
 
 
 def allowed(manager, context, permission):
@@ -49,11 +57,14 @@ def current_turn(hass):
     )
 
 
-def validate_args(schema, raw):
-    args = schema(raw)
+def validate_fields(args):
+    """Validate scalar fields for single operations and each item in a list."""
     for field, value in args.items():
         if field in ("columns", "rows", "quantity") and type(value) is not int:
             raise Problem("A count or dimension must be a whole number.")
+        if field == "items":
+            for entry in value:
+                validate_fields(entry)
         if field == "tags":
             args[field] = requested_tags(value)
         if isinstance(value, str):
@@ -93,9 +104,17 @@ class InventoryTool(Tool):
         ):
             return denied
         try:
-            args = validate_args(self.parameters, tool_input.tool_args)
-            if self.action in ("store", "move", "create_location") and any(
-                TAG_CLAUSE.search(args.get(field, "")) for field in ("item", "location")
+            args = validate_fields(self.parameters(tool_input.tool_args))
+            records = [args, *args.get("items", [])]
+            if self.action in (
+                "store",
+                "store_many",
+                "move",
+                "create_location",
+            ) and any(
+                TAG_CLAUSE.search(record.get(field, ""))
+                for record in records
+                for field in ("item", "location")
             ):
                 raise Problem(
                     "Pass the item, location and tags separately in one store call."
@@ -105,6 +124,7 @@ class InventoryTool(Tool):
                 if self.action
                 in (
                     "store",
+                    "store_many",
                     "create_location",
                     "move",
                     "contents",
@@ -117,13 +137,14 @@ class InventoryTool(Tool):
                 else None
             )
             area_id = area.id if area else None
-            for field in ("location", "from_location"):
-                if field in args and key(args[field]) in ("here", "this room"):
-                    if not area:
-                        raise Problem(
-                            "This device has no assigned room. Ask for a location."
-                        )
-                    args[field] = area.name
+            for record in records:
+                for field in ("location", "from_location"):
+                    if field in record and key(record[field]) in ("here", "this room"):
+                        if not area:
+                            raise Problem(
+                                "This device has no assigned room. Ask for a location."
+                            )
+                        record[field] = area.name
             async with manager.lock:
                 # HA can cache tools across turns. Recheck the active entry at execution.
                 if hass.data.get(DOMAIN) is not manager or not allowed(
@@ -141,20 +162,39 @@ class InventoryTool(Tool):
                     current_turn(hass)
                     if learn
                     or self.action
-                    in ("delete", "adjust_stock", "store", "move", "update_tags")
+                    in (
+                        "delete",
+                        "adjust_stock",
+                        "store",
+                        "store_many",
+                        "move",
+                        "update_tags",
+                    )
                     else None
                 )
-                # Refuse a split write if the agent drops the tag clause or tries
-                # to tag the item before a combined placement has succeeded.
-                if turn and (
-                    self.action == "update_tags"
-                    or (self.action in ("store", "move") and "tags" not in args)
+                inv = Inventory(manager.data, area_id)
+                # Check the user's own words before accepting a split or partial write.
+                if turn and self.action in (
+                    "store",
+                    "store_many",
+                    "move",
+                    "update_tags",
                 ):
                     text = command_text(turn.text)
-                    if storage_phrase(text) and TAG_CLAUSE.search(text):
+                    if (
+                        storage_phrase(text)
+                        and TAG_CLAUSE.search(text)
+                        and (self.action == "update_tags" or "tags" not in args)
+                    ):
                         raise Problem(
-                            "Use one store call with tags. Both Add items and Change item tags are required."
+                            "Use one store or store_many call with tags. Both Add items and Change item tags are required."
                         )
+                    if m := match(STORE_PREFIX + r"(.+)", text):
+                        group = store_list(m[2], inv)
+                        if group and len(args.get("items", [])) < len(group.items):
+                            raise Problem(
+                                "Use store_many once with every item and any shared tags. Nothing changed."
+                            )
                 owner = (
                     "ai",
                     llm_context.agent_id,
@@ -168,7 +208,6 @@ class InventoryTool(Tool):
                     return ToolResult(
                         data=await confirm_alias(manager, owner, turn, area_id)
                     )
-                inv = Inventory(manager.data, area_id)
                 if learn and (
                     offer := offer_alias(
                         manager, inv, owner, turn, area_id, self.action, args
@@ -308,7 +347,7 @@ TOOLS = (
         "store",
         "allow_add",
         "Store a household item",
-        "Record a new item at a location. Keep the unit name and any compartment code together in "
+        "Record one item. Use store_many for several items at one location. Keep the unit name and any compartment code together in "
         "location, for example 'Parts rack A1'. Give the item name alone and an optional initial quantity. "
         "Omit additional unless the user explicitly wants another batch alongside existing ones. "
         "Set consumable=true with a starting count only when asked to track a new consumable. "
@@ -322,6 +361,32 @@ TOOLS = (
             vol.Optional("quantity"): COUNT,
             vol.Optional("additional"): bool,
             vol.Optional("consumable"): bool,
+            vol.Optional("tags"): TAGS,
+        },
+    ),
+    InventoryTool(
+        "store_many",
+        "allow_add",
+        "Store several household items together",
+        f"Store 2 to {MAX_STORE_ITEMS} distinct items at one location in one change. "
+        "Use one object per item, keeping multiword names together. Supply tags once for all items only if requested. "
+        "Omit mode initially. After a move or add question, resend the entire list with mode=move "
+        "or mode=add only on the item the user chose. A move needs Move items permission. "
+        "Use from_location only for moves. Supply quantity and consumable only for new batches.",
+        {
+            vol.Required("items"): vol.All(
+                [
+                    {
+                        vol.Required("item"): str,
+                        vol.Optional("quantity"): COUNT,
+                        vol.Optional("consumable"): bool,
+                        vol.Optional("mode"): vol.In(["store", "add", "move"]),
+                        vol.Optional("from_location"): str,
+                    }
+                ],
+                vol.Length(min=2, max=MAX_STORE_ITEMS),
+            ),
+            vol.Required("location"): str,
             vol.Optional("tags"): TAGS,
         },
     ),
@@ -417,10 +482,17 @@ def async_get_tools(hass, llm_context, api_id):
         "Never report a change unless changed is true. If a tool is unavailable, explain which Storage Assistant "
         "permission is needed."
     )
+    if allowed(manager, llm_context, "allow_add"):
+        prompt += (
+            " For a list of items at one destination use storage_assistant__store_many once. "
+            'For example, items=[{"item":"torch"},{"item":"tent pegs"},{"item":"camping stove"}], '
+            'location="Parts Rack A1", tags=["camping"] if requested. Never split into individual calls. '
+            "After any question, resubmit the full list with all choices and shared tags once the user answers."
+        )
     if allowed(manager, llm_context, "allow_tags"):
         prompt += (
             " For tag edits alone use storage_assistant__update_tags with just the requested tags. "
-            "For a combined store and tag request use storage_assistant__store once with tags. "
+            "For a single item with tags use storage_assistant__store once with tags. "
             "Keep the tags on all follow-ups, including store with additional=true or move with "
             "mode=move after the user chooses. Never split the request into separate changes. "
             "If Add items is unavailable, explain that storing with tags requires both permissions."

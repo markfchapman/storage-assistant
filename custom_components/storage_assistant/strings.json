@@ -24,11 +24,11 @@
           "fallback": "Only this agent gets the enabled tools. It also handles other questions if you use Storage Assistant as your main agent.",
           "allow_lookup": "Find items by name or tag, check locations and list low stock or things to put away.",
           "allow_learn": "Ask before saving a spoken spelling for an existing item or storage location. Applies to the local assistant and sidebar too. AI agents also need Search inventory. No new locations are created.",
-          "allow_add": "Record new items and additional batches, including initial counts. Choose Create locations too if you want to use new locations by voice.",
+          "allow_add": "Store one item or a list at one location, including initial counts and additional batches. Enable Create locations to use new locations by voice.",
           "allow_locations": "Create storage locations and compartment grids, including during an add or move. Home Assistant areas are unchanged.",
           "allow_move": "Move a batch permanently, take it somewhere temporarily or return it home.",
           "allow_quantity": "Set a batch count or report how many consumables were used or bought. At zero, the item is kept. Your optional low-stock alerts may run.",
-          "allow_tags": "Add or remove tags by voice. Enable Add items too for the selected agent to store and tag an item together. This switch also enables tag changes in the local assistant and sidebar command box.",
+          "allow_tags": "Add or remove tags by voice. Enable Add items too for the selected agent to store and tag one or more items together. This switch also enables tag changes in the local assistant and sidebar command box.",
           "allow_delete": "Remove a whole item from every location. Requires a separate spoken or typed confirmation in the same conversation within two minutes."
         }
       }
@@ -61,11 +61,11 @@
           "fallback": "Only this agent gets the enabled tools. It also handles other questions if you use Storage Assistant as your main agent.",
           "allow_lookup": "Find items by name or tag, check locations and list low stock or things to put away.",
           "allow_learn": "Ask before saving a spoken spelling for an existing item or storage location. Applies to the local assistant and sidebar too. AI agents also need Search inventory. No new locations are created.",
-          "allow_add": "Record new items and additional batches, including initial counts. Choose Create locations too if you want to use new locations by voice.",
+          "allow_add": "Store one item or a list at one location, including initial counts and additional batches. Enable Create locations to use new locations by voice.",
           "allow_locations": "Create storage locations and compartment grids, including during an add or move. Home Assistant areas are unchanged.",
           "allow_move": "Move a batch permanently, take it somewhere temporarily or return it home.",
           "allow_quantity": "Set a batch count or report how many consumables were used or bought. At zero, the item is kept. Your optional low-stock alerts may run.",
-          "allow_tags": "Add or remove tags by voice. Enable Add items too for the selected agent to store and tag an item together. This switch also enables tag changes in the local assistant and sidebar command box.",
+          "allow_tags": "Add or remove tags by voice. Enable Add items too for the selected agent to store and tag one or more items together. This switch also enables tag changes in the local assistant and sidebar command box.",
           "allow_delete": "Remove a whole item from every location. Requires a separate spoken or typed confirmation in the same conversation within two minutes."
         }
       }

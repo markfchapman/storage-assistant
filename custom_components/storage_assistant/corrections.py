@@ -45,14 +45,19 @@ class Correction:
     def question(self, inv, action, item="", destination="", quantity=None, tags=None):
         title = self.title(inv)
         operation = ""
-        if action in ("store", "add", "move", "take", "return"):
-            verb = {"add": "store", "take": "temporarily move"}.get(action, action)
+        if action in ("store", "store_many", "add", "move", "take", "return"):
+            verb = {
+                "add": "store",
+                "store_many": "store",
+                "take": "temporarily move",
+            }.get(action, action)
             where = ""
             if destination:
                 word = "in" if verb == "store" else "to"
                 where = f" {word} {destination}"
             count = f"{quantity} " if quantity else ""
-            tagging = f" and tag it with {spoken(tags)}" if tags else ""
+            pronoun = "them all" if action == "store_many" else "it"
+            tagging = f" and tag {pronoun} with {spoken(tags)}" if tags else ""
             operation = f"I'll {verb} {count}{title if self.kind == 'items' else item}{where}{tagging} if you confirm. "
         return f'{operation}Did you mean {title} and should I remember "{self.alias}" as another name for it?'
 

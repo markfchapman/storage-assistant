@@ -37,7 +37,14 @@ class AliasOffer:
 
 def offer_alias(manager, inv, owner, turn, area_id, action, args):
     """Use the user's transcription as evidence, never a proposed AI alias."""
-    if not turn or action not in ("find", "contents", "locations", "store", "move"):
+    if not turn or action not in (
+        "find",
+        "contents",
+        "locations",
+        "store",
+        "store_many",
+        "move",
+    ):
         return None
     correction = proposal(
         inv,
@@ -55,7 +62,9 @@ def offer_alias(manager, inv, owner, turn, area_id, action, args):
     question = correction.question(
         inv,
         args.get("mode", action),
-        args.get("item", ""),
+        spoken(row["item"] for row in args["items"])
+        if action == "store_many"
+        else args.get("item", ""),
         args.get("location", ""),
         args.get("quantity"),
         args.get("tags"),
@@ -110,7 +119,11 @@ async def confirm_alias(manager, owner, turn, area_id):
         return {"result": "Cancelled. Nothing changed.", "changed": False}
     if key(turn.text) not in YES:
         raise Problem("The correction was not confirmed. Nothing changed.")
-    permission = {"store": "allow_add", "move": "allow_move"}.get(offer.action)
+    permission = {
+        "store": "allow_add",
+        "store_many": "allow_add",
+        "move": "allow_move",
+    }.get(offer.action)
     if manager.options.get("allow_lookup") is not True or (
         permission and manager.options.get(permission) is not True
     ):
@@ -217,6 +230,31 @@ def apply_change(manager, inv, action, args, owner, turn):
             consumable=args.get("consumable", False),
             tags=args.get("tags"),
         )
+    elif action == "store_many":
+        entries = []
+        for row in args["items"]:
+            mode = row.get("mode", "store")
+            if mode == "move":
+                if manager.options.get("allow_move") is not True:
+                    raise Problem(
+                        "Enable Move items in Storage Assistant first. Nothing changed."
+                    )
+                if "quantity" in row or "consumable" in row:
+                    raise Problem("A move keeps the existing count and item type.")
+            elif "from_location" in row:
+                raise Problem("Use from_location only for a move.")
+            entries.append(
+                Request(
+                    mode,
+                    name(row["item"]),
+                    source=row.get("from_location", ""),
+                    qty=row.get("quantity"),
+                    consumable=row.get("consumable", False),
+                )
+            )
+        request = Request(
+            "store", "", args["location"], tags=args.get("tags"), items=entries
+        )
     elif action == "adjust_stock":
         item = inv.item(args["item"])
         if not item.get("consumable"):
@@ -273,13 +311,19 @@ def apply_change(manager, inv, action, args, owner, turn):
     reply = Dialogue(
         inv, session, allow_tags=manager.options.get("allow_tags") is True
     ).run(request)
+    subject = request.items[session.item_index].item if request.items else "That item"
     if session.question == "move_add":
         options = (
             "Move it or add another location?"
             if manager.options.get("allow_move")
             else "Add another location?"
         )
-        return Reply(f"That item is already recorded elsewhere. {options}", True)
+        return Reply(f"{subject} is already recorded elsewhere. {options}", True)
     if session.question == "source" and not manager.options.get("allow_lookup"):
-        return Reply("Which current location should I use?", True)
+        return Reply(
+            f"Which current location should I use for {subject}?"
+            if request.items
+            else "Which current location should I use?",
+            True,
+        )
     return reply

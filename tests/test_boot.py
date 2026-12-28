@@ -258,6 +258,7 @@ async def test_config_flow_and_agent(tmp_path, monkeypatch):
         names = {t.name for t in api.tools if t.name.startswith("storage_assistant__")}
         assert names == {
             "storage_assistant__store",
+            "storage_assistant__store_many",
             "storage_assistant__create_location",
         }
         call = llm_helpers.ToolInput(
@@ -350,6 +351,24 @@ async def test_config_flow_and_agent(tmp_path, monkeypatch):
         assert "Workshop, Kallax unit, A1" in result.data["result"]
         assert "camping and prepping" in result.data["result"]
         assert manager.data["revision"] == previous + 1
+        group = llm_helpers.ToolInput(
+            tool_name="storage_assistant__store_many",
+            tool_args={
+                "items": [
+                    {"item": "torch"},
+                    {"item": "tent pegs"},
+                    {"item": "camping stove"},
+                ],
+                "location": "Kallax A1",
+                "tags": ["camping"],
+            },
+        )
+        result = await api.async_call_tool(group)
+        assert (
+            result.data["changed"]
+            and "Workshop, Kallax unit, A1" in result.data["result"]
+        )
+        assert manager.data["revision"] == previous + 2
         assert manager.data["places"] == places
         manager.options = old
         assert await hass.config_entries.async_reload(entry.entry_id)
@@ -367,6 +386,7 @@ async def test_config_flow_and_agent(tmp_path, monkeypatch):
             "speech"
         ]
         assert "torch" in camping and "Workshop, Kallax unit, A1" in camping
+        assert "tent pegs" in camping and "camping stove" in camping
         assert "soldering tips" not in camping
         result = (await speak("Find resistors")).response.speech["plain"]["speech"]
         assert "D1" in result and "D2" in result

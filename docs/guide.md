@@ -29,7 +29,7 @@ All optional permissions are off on a new installation. Everyone using the selec
 | --- | --- |
 | Search inventory | Find items and counts, list items by tag, check saved storage units and compartments including empty ones, see their contents, check low stock and list things to put away. |
 | Learn confirmed aliases | Offer to remember another spelling of an existing item or storage location. AI agents also need **Search inventory**. This switch applies to the local agent and sidebar command box too. |
-| Add items | Record a new item or another batch with an optional initial count. If the item is already elsewhere, the agent receives a follow-up question. |
+| Add items | Record an item, a list of items at one location or another batch. Each item can have an initial count. If an item is already elsewhere, the agent receives a follow-up question. |
 | Create locations | Create storage locations and compartment grids, including missing locations during an add or move. Leave this off to restrict those operations to existing locations. |
 | Move items | Move a batch to a new home, take it somewhere temporarily or put it back. |
 | Change quantities | Set a positive count for an existing batch. Report amounts used or bought for consumables, including using the last one. This can trigger the item's optional alerts. |
@@ -390,6 +390,20 @@ Photos are optional. The browser makes a small JPEG locally and the inventory st
 3. Ask **“List items tagged camping”** or **“Where are my prepping items?”** in the sidebar or through Assist. For ChatGPT, enable **Search inventory** and start a new conversation after updating.
 
 Tags group items across locations. An item can have up to 32 tags of 60 characters each. Capitalisation does not affect matches. The tag filter matches whole tags, while the search box also finds partial words. Tagging two items with *Camping* keeps both names and voice aliases intact.
+
+### Store several items together
+
+Say **“Store the torch, tent pegs and camping stove in Parts Rack A1 and tag them all as camping.”** You’ll get three separate items in A1. Ask **“List items tagged camping”** to hear where they are.
+
+For ChatGPT, enable **Add items** and start a new conversation. Enable **Change item tags** for shared tags and **Search inventory** for lookups. You can keep **Create locations** off for existing locations. The local Storage Assistant agent and sidebar command box understand the same examples.
+
+- **“Store a tent and a sleeping bag in the hall cupboard.”** Tags are optional.
+- **“Store two torches and twelve tent pegs in the blue box and tag them both as camping and travel.”** Each item keeps its own count. Both get both tags.
+- **“Store the torch and tent pegs and camping stove in Parts Rack A1.”** Say “and” between names if your speaker misses the pauses.
+
+Give up to 20 distinct items followed by one shared destination. If an item is already elsewhere, choose **move** or **add** for that item. Moving with ChatGPT requires **Move items**. If a count is missing for a consumable, give the count when asked. The list saves together after the last answer. Say **cancel** to leave the items as they were.
+
+Repeating the command keeps existing counts at the destination and adds only missing tags. To change the stock of a consumable already there, report how many you used or bought.
 
 ### Change item tags by voice
 

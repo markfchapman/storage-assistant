@@ -1522,3 +1522,134 @@ async def test_rejected_tagged_store_leaves_no_item_or_location(manager, say):
     manager.options["allow_tags"] = False
     assert "Change item tags" in (await say("in Office")).text
     assert manager.data == before
+
+
+async def test_store_multiple_items_in_one_command(manager, say):
+    manager.options = {"allow_tags": True}
+    await manager.sync_areas({"o": ("Office", [])})
+    await say("Create a grid called Kallax five wide and seven deep in Office")
+    previous = deepcopy(manager.data)
+    text = "Store the torch, tent pegs and camping stove in Kallax A1 and tag them all as camping"
+    reply = await say(text)
+    assert not reply.follow_up and "Office, Kallax, A1" in reply.text
+    assert manager.data["revision"] == previous["revision"] + 1
+    assert manager.data["places"] == previous["places"]
+    inv = Inventory(manager.data)
+    assert len(inv.items) == 3
+    pid = inv.lookup_place("Kallax A1")
+    found = (await say("List items tagged camping")).text
+    for title in ("torch", "tent pegs", "camping stove"):
+        item = inv.item(title)
+        assert item["name"] == title and item["tags"] == ["camping"]
+        assert item["spots"] == [{"at": pid, "home": pid, "qty": None}]
+        assert title in found
+    assert "Nothing changed" in (await say(text)).text
+    assert manager.data["revision"] == previous["revision"] + 1
+    assert "Undone" in (await say("Undo that")).text
+    assert manager.data["items"] == previous["items"]
+
+
+async def test_group_move_add_and_cancel_keep_all_items_together(manager, say):
+    manager.options = {"allow_tags": True}
+    await say("Store torch in garage")
+    await say("Also store torch in study")
+    await say("Store hammer in shed and tag it as tools")
+    original = deepcopy(manager.data)
+    command = (
+        "Store tent, torch, and hammer in van and tag them all as camping and first aid"
+    )
+    assert "torch" in (await say(command)).text
+    assert (await say("move")).follow_up
+    assert "hammer" in (await say("from garage")).text
+    assert manager.data == original
+    await say("cancel")
+    assert manager.data == original
+    await say(command)
+    assert "hammer" in (await say("move from garage")).text
+    assert not (await say("add")).follow_up
+    inv = Inventory(manager.data)
+    assert manager.data["revision"] == original["revision"] + 1
+    for title in ("tent", "torch", "hammer"):
+        assert inv.lookup_place("van") in {s["at"] for s in inv.item(title)["spots"]}
+    assert [len(inv.item(t)["spots"]) for t in ("tent", "torch", "hammer")] == [1, 2, 2]
+    assert inv.item("hammer")["tags"] == ["tools", "camping", "first aid"]
+    assert inv.item("torch")["tags"] == ["camping", "first aid"]
+
+
+async def test_group_counts_here_and_consumables(manager, say):
+    await manager.sync_areas({"o": ("Office", [])})
+    await manager.command(
+        "Store two lights and 12 tent pegs here", "voice", area="Office", area_id="o"
+    )
+    inv = Inventory(manager.data)
+    for title, count in (("lights", 2), ("tent pegs", 12)):
+        spot = inv.item(title)["spots"][0]
+        assert spot["qty"] == count and spot["at"] == inv.lookup_place("Office")
+    before = deepcopy(manager.data)
+    question = await say("Store 5 batteries and tea bags in cupboard as consumables")
+    assert question.follow_up and "tea bags" in question.text
+    assert manager.data == before
+    assert not (await say("ten")).follow_up
+    inv = Inventory(manager.data)
+    assert inv.item("tea bags")["spots"][0]["qty"] == 10
+    assert inv.item("batteries")["consumable"]
+
+
+async def test_group_validation_and_existing_compound_names(manager, say):
+    await say("Store torch in shed")
+    inv = Inventory(manager.data)
+    inv.item("torch")["aliases"] = ["flashlight", "lamp"]
+    inv.item("torch")["name"] = "nuts and bolts"
+    before = deepcopy(manager.data)
+    assert "already" in (await say("Store nuts and bolts in shed")).text
+    assert (
+        "Change item tags"
+        in (await say("Store hammer and pegs in garage and tag both as DIY")).text
+    )
+    assert "only once" in (await say("Store lamp and flashlight in shed")).text
+    assert "only once" in (await say("Store hammer, axe and Hammer in garage")).text
+    assert (
+        "up to 20"
+        in (
+            await say("Store " + ", ".join(f"tool{i}" for i in range(21)) + " in shed")
+        ).text
+    )
+    assert manager.data == before
+    await say("Store keys, top drawer in Office")
+    assert "top drawer" in (await say("Find keys")).text
+    assert len(manager.data["items"]) == 2
+
+
+async def test_group_asks_for_one_destination_and_handles_spoken_alias(manager, say):
+    manager.options = {"allow_tags": True, "allow_learn": True}
+    await say("Create a grid called Kallax five wide and seven deep")
+    await say("Store torch in Kallax D1")
+    reply = await say("Store pegs, torch and stove and tag them all as camping")
+    assert reply.follow_up and "Where" in reply.text
+    alias = await say("Calax A1")
+    assert (
+        alias.follow_up
+        and "pegs, torch and stove" in alias.text
+        and "Kallax" in alias.text
+    )
+    question = await say("yes")
+    assert question.follow_up and "Move or add" in question.text
+    inv = Inventory(manager.data)
+    assert inv.lookup_place("Calax A1") == inv.lookup_place("Kallax A1")
+    assert len(inv.items) == 1 and not inv.item("torch").get("tags")
+    await say("move")
+    inv = Inventory(manager.data)
+    assert len(inv.items) == 3
+    for title in ("pegs", "torch", "stove"):
+        assert inv.item(title)["tags"] == ["camping"]
+        assert inv.item(title)["spots"][0]["at"] == inv.lookup_place("Kallax A1")
+
+
+async def test_store_many_late_tag_failure_discards_earlier_changes(manager, say):
+    manager.options = {"allow_tags": True}
+    await say("Store torch in shed")
+    Inventory(manager.data).item("torch")["tags"] = [f"tag{i}" for i in range(32)]
+    before = deepcopy(manager.data)
+    result = await say("Store hammer and torch in shed and tag both as camping")
+    assert "32" in result.text
+    assert manager.data == before

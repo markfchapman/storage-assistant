@@ -888,3 +888,163 @@ async def test_combined_request_cannot_be_split_or_mistaken_for_a_location(
         )
     ).error
     assert manager.data == before
+
+
+async def test_store_many_chat_requires_a_single_complete_call(setup, correction_chat):
+    hass, manager, ctx, _ = setup
+    enabled = llm.async_get_tools(hass, ctx, ai.LLM_API_ASSIST)
+    assert "storage_assistant__store_many" in enabled.prompt
+    text = "Store the torch, tent pegs and camping stove in Kallax A1 and tag them all as camping"
+    items = [{"item": "torch"}, {"item": "tent pegs"}, {"item": "camping stove"}]
+    args = {"location": "Kallax A1", "tags": ["camping"]}
+    before = deepcopy(manager.data)
+    for action, fields in (
+        ("store", {"item": "torch", **args}),
+        ("store", {"item": "torch, tent pegs and camping stove", **args}),
+        ("store_many", {"items": items, "location": "Kallax A1"}),
+        ("store_many", {"items": items[:2], **args}),
+        ("update_tags", {"item": "Dremmel", "operation": "add", "tags": ["camping"]}),
+    ):
+        assert (await correction_chat(text, action, **fields)).error
+    assert manager.data == before
+    result = await correction_chat(text, "store_many", items=items, **args)
+    assert not result.error and result.data["changed"] and not result.data["ask_user"]
+    assert (
+        "Office, Kallax, A1" in result.data["result"]
+        and "camping" in result.data["result"]
+    )
+    assert manager.data["revision"] == before["revision"] + 1
+    assert manager.data["places"] == before["places"]
+    inv = Inventory(manager.data)
+    for row in items:
+        item = inv.item(row["item"])
+        assert item["tags"] == ["camping"] and item["spots"][0][
+            "at"
+        ] == inv.lookup_place("Kallax A1")
+    assert not (await correction_chat(text, "store_many", items=items, **args)).data[
+        "changed"
+    ]
+
+
+async def test_store_many_permissions_and_invalid_entries_are_atomic(setup):
+    _, manager, _, call = setup
+    await manager.sync_areas({"o": ("Office", [])})
+    manager.options = {"fallback": AGENT, "allow_add": True}
+    before = deepcopy(manager.data)
+    items = [
+        {"item": "tools"},
+        {"item": "batteries", "quantity": 4, "consumable": True},
+    ]
+    assert (
+        await call("store_many", items=items, location="Office", tags=["camping"])
+    ).error
+    assert (await call("store_many", items=items, location="Missing shelf")).error
+    for row in (
+        {"item": "  "},
+        {"item": "Tool"},
+        {"item": "book", "mode": "take"},
+        {"item": "book", "quantity": True},
+        {"item": "book", "quantity": 0},
+        {"item": "book", "from_location": "Office"},
+        {"item": "book", "tags": ["camping"]},
+        {"item": "book and tag them all as camping"},
+        {"item": "book", "location": "shed"},
+    ):
+        assert (
+            await call("store_many", items=[items[0], row], location="Office")
+        ).error, row
+    for invalid in (
+        [],
+        items[:1],
+        [{"item": str(i)} for i in range(21)],
+        ["tent", "torch"],
+    ):
+        assert (await call("store_many", items=invalid, location="Office")).error
+    manager.options["allow_add"] = False
+    assert (await call("store_many", items=items, location="Office")).error
+    assert manager.data == before
+    manager.options["allow_add"] = True
+    assert (await call("store_many", items=items, location="Office")).data["changed"]
+    inv = Inventory(manager.data)
+    assert (
+        inv.item("batteries")["consumable"]
+        and inv.item("batteries")["spots"][0]["qty"] == 4
+    )
+
+
+async def test_store_many_questions_and_move_permission(setup):
+    _, manager, _, call = setup
+    await manager.sync_areas(
+        {"o": ("Office", []), "g": ("Garage", []), "k": ("Kitchen", [])}
+    )
+    await call("store", item="torch", location="Garage", tags=["Safety"])
+    await call("store", item="torch", location="Office", additional=True)
+    manager.options.update(allow_lookup=False, allow_move=False, allow_locations=False)
+    before = deepcopy(manager.data)
+    torch = {"item": "torch"}
+    supply = {"item": "batteries", "consumable": True}
+    args = {
+        "items": [{"item": "tent"}, torch, supply],
+        "location": "Kitchen",
+        "tags": ["camping", "outdoors"],
+    }
+    result = await call("store_many", **args)
+    assert result.data["ask_user"] and "torch" in result.data["result"]
+    assert "Garage" not in result.data["result"] and "Move" not in result.data["result"]
+    torch["mode"] = "move"
+    assert (await call("store_many", **args)).error
+    manager.options["allow_move"] = True
+    result = await call("store_many", **args)
+    assert (
+        result.data["ask_user"]
+        and "torch" in result.data["result"]
+        and "Garage" not in result.data["result"]
+    )
+    torch.update(from_location="Garage", quantity=3)
+    assert (await call("store_many", **args)).error
+    del torch["quantity"]
+    question = await call("store_many", **args)
+    assert question.data["ask_user"] and "batteries" in question.data["result"]
+    assert manager.data == before
+    supply["quantity"] = 4
+    assert (await call("store_many", **args)).data["changed"]
+    inv = Inventory(manager.data)
+    assert inv.item("torch")["tags"] == ["Safety", "camping", "outdoors"]
+    assert {inv.say(s["at"]) for s in inv.item("torch")["spots"]} == {
+        "Office",
+        "Kitchen",
+    }
+    assert manager.data["revision"] == before["revision"] + 1
+    manager.options["allow_move"] = False
+    items = [{"item": "tent", "mode": "add"}, {"item": "pegs", "quantity": 8}]
+    assert (await call("store_many", items=items, location="Garage")).data["changed"]
+    assert len(Inventory(manager.data).item("tent")["spots"]) == 2
+
+
+async def test_store_many_correction_preserves_list_and_checks_permissions(
+    setup, correction_chat
+):
+    _, manager, _, _ = setup
+    text = "Store torch and tent pegs in Calax A1 and tag them both as camping"
+    args = {
+        "items": [{"item": "torch"}, {"item": "tent pegs"}],
+        "location": "Calax A1",
+        "tags": ["camping"],
+    }
+    original = deepcopy(manager.data)
+    question = await correction_chat(text, "store_many", **args)
+    assert (
+        question.data["confirm_alias"]
+        and "torch and tent pegs" in question.data["result"]
+    )
+    manager.options["allow_add"] = False
+    assert (await correction_chat("yes")).error
+    assert manager.data == original
+    manager.options["allow_add"] = True
+    assert (await correction_chat(text, "store_many", **args)).data["confirm_alias"]
+    result = await correction_chat("yes")
+    assert result.data["alias_saved"] and result.data["changed"]
+    inv = Inventory(manager.data)
+    for title in ("torch", "tent pegs"):
+        assert inv.item(title)["tags"] == ["camping"]
+        assert inv.item(title)["spots"][0]["at"] == inv.lookup_place("Kallax A1")
