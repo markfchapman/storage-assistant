@@ -23,9 +23,15 @@ jobs:
       - run: python -m pytest -q
       - run: python tools/package.py
   hacs:
-    name: HACS custom repository
+    name: Marketplace validation (HACS)
     runs-on: ubuntu-latest
     steps:
       - uses: hacs/action@main
         with:
           category: integration
+  hassfest:
+    name: Hassfest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: home-assistant/actions/hassfest@master
