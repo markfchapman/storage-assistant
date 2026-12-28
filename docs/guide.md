@@ -151,6 +151,38 @@ Stock tracking works with both switches off. An unavailable shopping list cannot
 
 The **Storage Assistant low stock** sensor (normally `sensor.storage_assistant_low_stock`) reports how many different consumables are low. It only publishes a count. For a single reminder when the first supply runs low, use a Home Assistant numeric state trigger above 0.
 
+## Consumables dashboard
+
+Use a standard Home Assistant [Markdown card](https://www.home-assistant.io/dashboards/markdown/) to show the household's supplies together. You only need to add the card once.
+
+1. In **Settings → Devices & services → Storage Assistant**, open the configuration cog. Enable **Expose consumables as sensors** and save. The setting applies to all existing and future consumables. Shopping List, notifications and AI permissions are independent.
+2. Open **Storage Assistant** in the sidebar and select **Dashboard card** next to the stock count. If the link is missing, refresh the panel. Choose **Copy card**. If clipboard access is unavailable, use your device's **Copy** command on the selected text. You can also copy [the card YAML](../custom_components/storage_assistant/consumables-card.yaml) directly.
+3. Edit the dashboard where you want the table. For a separate page, add a view named **Supplies**. Choose **Add card → Manual**, paste the entire configuration and save. You can also paste it into the code editor for a Markdown card.
+
+| Item | In stock | Reorder at | Status |
+| --- | ---: | ---: | --- |
+| AA batteries | 3 | 4 | **Low** |
+| Printer paper (packs) | 0 | 1 | **Out** |
+| Bin liners (rolls) | 4 | 2 | OK |
+
+The table uses the sum across all storage locations. **Reorder at** is the item's **Low stock at** setting. **Out** means zero. **Low** means the remaining count has reached or fallen below the threshold. Both appear before **OK** items. Change the reorder level in the item editor, or use voice to report a purchase or usage. Home Assistant updates the table as the sensors change.
+
+### Use one supply in an automation
+
+Each consumable has a read-only sensor. Search **Settings → Devices & services → Entities** for the item to find its actual entity ID. For example, the state of `sensor.storage_assistant_aa_batteries` is the quantity, including zero. The sensor keeps its identity when you move or rename the item.
+
+| Value | Example | Meaning |
+| --- | --- | --- |
+| State | `3` | Current household quantity |
+| `reorder_level` | `4` | Threshold for this supply |
+| `low_stock` | `true` | At or below the threshold |
+| `item_name` | AA batteries | Name in Storage Assistant |
+| `unit_of_measurement` | packs | Optional counting unit |
+
+For a reminder about just one supply, use a state trigger on its **low_stock** attribute changing to true. For a household count, use the existing **Storage Assistant low stock** sensor.
+
+**Privacy.** Individual sensors are off by default. Enabling them shares the above details with anyone who can read those entities, independently of label scanning or dashboard visibility. They exclude locations, aliases and photos. Deleting a supply or switching it to **Reusable** removes its sensor. Turning off **Expose consumables as sensors** removes the individual sensors and keeps the inventory and aggregate count. Home Assistant may retain previously recorded history.
+
 ## Rooms and locations
 
 Open **Storage Assistant → Locations** to browse Home Assistant rooms. Use **Add sublocation** to nest storage inside a unit, or store items directly in a room. **View all items** includes everything below the selected location.

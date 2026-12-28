@@ -1,0 +1,28 @@
+type: markdown
+title: Consumables
+content: |-
+  {% set items = states.sensor
+    | selectattr('attributes.storage_assistant_consumable', 'defined')
+    | selectattr('attributes.storage_assistant_consumable', 'eq', true)
+    | sort(attribute='attributes.item_name')
+    | sort(attribute='attributes.low_stock', reverse=true)
+    | list %}
+  {% if items %}
+  <table width="100%">
+  <thead><tr><th align="left">Item</th><th>In stock</th><th>Reorder at</th><th>Status</th></tr></thead>
+  <tbody>
+  {% for item in items -%}
+  {% set a = item.attributes -%}
+  {% set unit = a.unit_of_measurement | default('') -%}
+  <tr>
+  <td>{{ a.item_name | e }}{% if unit %} ({{ unit | e }}){% endif %}</td>
+  <td align="center">{{ item.state if is_number(item.state) else '—' }}</td>
+  <td align="center">{{ a.reorder_level }}</td>
+  <td align="center">{% if not is_number(item.state) %}Unknown{% elif item.state | int == 0 %}<strong>Out</strong>{% elif a.low_stock %}<strong>Low</strong>{% else %}OK{% endif %}</td>
+  </tr>
+  {% endfor -%}
+  </tbody>
+  </table>
+  {% else %}
+  No consumables to show. Enable **Expose consumables as sensors** in Storage Assistant and mark an item as **Consumable**.
+  {% endif %}

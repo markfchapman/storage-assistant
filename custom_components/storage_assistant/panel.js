@@ -151,6 +151,11 @@ small,.muted,.sub{color:var(--muted);font-size:13px;font-weight:450}
 footer{display:flex;justify-content:space-between;align-items:center;margin-top:12px;color:var(--muted);font-size:13px}
 dialog{border:0;border-radius:20px;box-shadow:0 16px 70px rgb(0 0 0 / .28);color:var(--ink);background:var(--surface);padding:24px;width:min(600px,94vw);max-height:92dvh}
 dialog::backdrop{background:rgb(0 0 0 / .52)}
+#stock-card{font:13px/1.45 monospace;width:100%;height:min(34dvh,290px);padding:12px;resize:vertical;white-space:pre;border:1px solid var(--line);border-radius:10px;background:var(--subtle)}
+#card-feedback{font-size:14px;color:var(--muted)}
+#copy-card{white-space:nowrap}
+#card-help{line-height:1.5;margin:10px 0 14px}
+#card-help ol{padding-left:22px;margin:10px 0}
 .top{justify-content:space-between}
 label{display:flex;flex-direction:column;font-size:14px;font-weight:550;gap:5px;margin:12px 0}
 label input,label select{font-weight:400}
@@ -522,6 +527,7 @@ class StoragePanel extends HTMLElement {
     if(res.inventory && (!this.data || res.inventory.revision>=this.data.revision)){
       this.householdScans=res.household_scans===true;
       this.shoppingAvailable=res.shopping_available===true;
+      this.exposeConsumables=res.expose_consumables===true;
       this.data=res.inventory;this.draw();
     }
     return res;
@@ -599,7 +605,9 @@ class StoragePanel extends HTMLElement {
     this.$("main").classList.toggle("scanned",!!this.scanId);
     if(this.scanId)return this.drawScan();
     this.$("#counts").innerHTML=`<span>${n} item${n===1?"":"s"}</span>${rooms.length?`<span>${rooms.length} room${rooms.length===1?"":"s"}</span>`:""}<span>${m} location${m===1?"":"s"}</span><button id="away">${away} to put away</button>
-      <button id="low">${low} low stock</button>${waiting?`<button id="reassign">${waiting} to reassign</button>`:""}`;
+      <button id="low">${low} low stock</button>
+      ${this.exposeConsumables?`<button id="dashboard">Dashboard card</button>`:""}${waiting?`<button id="reassign">${waiting} to reassign</button>`:""}`;
+    if(this.exposeConsumables)this.$("#dashboard").onclick=()=>this.dashboardCard();
     if(waiting)this.$("#reassign").onclick=()=>{this.source="";this.changeTab("items",catchAll)};
     this.$("#low").onclick=()=>{this.source="";this.changeTab("items","low")};
     this.$("#away").onclick=()=>this.changeTab("items","away");
@@ -1259,6 +1267,44 @@ class StoragePanel extends HTMLElement {
     layout.onchange();
     dialog.showModal();
     if(!existing)(current||!rooms.length?title:parent).focus();
+  }
+
+  async dashboardCard(){
+    const dialog=this.$("dialog"),form=this.$("#form");
+    let config;
+    try{
+      const response=await fetch("/storage_assistant_assets/consumables-card.yaml",{cache:"no-store"});
+      if(!response.ok)throw Error();
+      config=await response.text();
+      if(!config.startsWith("type: markdown"))throw Error();
+    }catch{
+      this.notify("Could not load the dashboard card. Refresh Storage Assistant and try again.");
+      return;
+    }
+    if(!this.isConnected||!this.admin||dialog.open||!this.exposeConsumables)return;
+    form.innerHTML=`<div class="top"><h2>Consumables dashboard card</h2>
+      <button type="button" class="icon" id="close" aria-label="Close">${glyph("close")}</button></div>
+      <div id="card-help">Show each supply’s total and reorder level. New consumables appear automatically.
+        <ol><li>Copy the card below.</li><li>Edit a Home Assistant dashboard and add a <strong>Manual</strong> card.</li><li>Paste the code and save.</li></ol>
+      </div>
+      <textarea readonly id="stock-card" aria-label="Dashboard card YAML" spellcheck="false"></textarea>
+      <div class="row"><span id="card-feedback" role="status"></span>
+      <button type="button" id="copy-card" class="primary push">${glyph("content-copy")}Copy card</button></div>`;
+    const field=this.$("#stock-card"),feedback=this.$("#card-feedback");
+    field.value=config;
+    form.onsubmit=e=>e.preventDefault();
+    this.$("#close").onclick=()=>dialog.close();
+    this.$("#copy-card").onclick=async()=>{
+      try{
+        await navigator.clipboard.writeText(config);
+        feedback.textContent="Copied";
+      }catch{
+        field.focus();
+        field.select();
+        feedback.textContent="Text selected. Choose Copy.";
+      }
+    };
+    dialog.showModal();
   }
 
   guide(){

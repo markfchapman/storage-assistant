@@ -14,7 +14,7 @@ from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.storage import Store
 
-from .const import DOMAIN, HOUSEHOLD_SCANS, PANEL, TITLE, VERSION
+from .const import DOMAIN, EXPOSE_CONSUMABLES, HOUSEHOLD_SCANS, PANEL, TITLE, VERSION
 from .inventory import Inventory, Problem
 from .manager import Manager
 from .stock_alerts import register_alerts, shopping_entity
@@ -33,7 +33,7 @@ async def async_setup(hass, config):
             StaticPathConfig(
                 f"{ASSETS}/{name}", str(Path(__file__).with_name(name)), False
             )
-            for name in ("panel.js", "labels.js", "uqr.js")
+            for name in ("panel.js", "labels.js", "uqr.js", "consumables-card.yaml")
         ]
     )
     websocket_api.async_register_command(hass, websocket)
@@ -210,6 +210,9 @@ async def websocket(hass, connection, msg):
             )
         if action != "list" or msg["revision"] != manager.data["revision"]:
             result["inventory"] = manager.data
+            result["expose_consumables"] = (
+                manager.options.get(EXPOSE_CONSUMABLES) is True
+            )
             result["shopping_available"] = shopping_entity(hass) is not None
             result["household_scans"] = manager.options.get(HOUSEHOLD_SCANS) is True
         connection.send_result(msg["id"], result)

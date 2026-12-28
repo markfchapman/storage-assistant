@@ -17,6 +17,7 @@ from custom_components.storage_assistant import config_flow, llm
 from custom_components.storage_assistant.const import (
     AI_PERMISSIONS,
     DOMAIN,
+    EXPOSE_CONSUMABLES,
     HOUSEHOLD_SCANS,
 )
 from custom_components.storage_assistant.conversation import StorageAgent
@@ -60,6 +61,7 @@ async def test_agent(tmp_path, monkeypatch):
         defaults = config_flow.schema(hass, options)({})
         assert defaults == {
             HOUSEHOLD_SCANS: False,
+            EXPOSE_CONSUMABLES: False,
             **dict.fromkeys(AI_PERMISSIONS, False),
             **options,
         }

@@ -66,6 +66,20 @@ Open **Items**, choose **AA batteries** and set **Item type → Consumable**. En
 
 **Shopping List** and **Home Assistant notifications** are optional for each item. Both start off. The [consumables guide](https://github.com/markfchapman/storage-assistant/blob/main/docs/guide.md#consumables-and-low-stock) explains units, alerts and the low-stock sensor.
 
+## Put supplies on a Home Assistant dashboard
+
+In **Settings → Devices & services → Storage Assistant**, open the configuration cog and enable **Expose consumables as sensors**. Then open **Storage Assistant → Dashboard card → Copy card** in the sidebar. Add a **Manual** card to a dashboard and paste the code.
+
+The card lists current totals, reorder levels and status, with low supplies first. It picks up new consumables automatically. No extra dashboard plugins are needed.
+
+| Item | In stock | Reorder at | Status |
+| --- | ---: | ---: | --- |
+| AA batteries | 3 | 4 | **Low** |
+| Printer paper (packs) | 0 | 1 | **Out** |
+| Bin liners (rolls) | 4 | 2 | OK |
+
+This option starts off. Enabling it makes all consumable names, counts, units and thresholds visible to people with access to those entities. See [dashboard setup and sensor attributes](https://github.com/markfchapman/storage-assistant/blob/main/docs/guide.md#consumables-dashboard).
+
 ## Review and correct aliases
 
 If your speaker hears “Calax” for “Kallax”, open **Aliases → Add alias**, select the unit and enter `Calax, Kalax, Hobby rack`. Those names work across its compartments. You can also enable **Learn confirmed aliases** to save a spelling after a spoken confirmation. Review, edit or remove individual aliases for items and locations in the same tab.

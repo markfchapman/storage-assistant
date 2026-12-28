@@ -6,6 +6,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock
 
 import pytest
+import yaml
 from aiohttp.test_utils import make_mocked_request
 from homeassistant import bootstrap, loader
 from homeassistant.components import conversation, frontend, llm
@@ -15,6 +16,7 @@ from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import llm as llm_helpers
+from homeassistant.helpers.template import Template
 from homeassistant.setup import async_setup_component
 
 from custom_components.storage_assistant.config_flow import schema
@@ -75,7 +77,7 @@ async def test_config_flow_and_agent(tmp_path, monkeypatch):
             make_mocked_request("GET", f"/storage-assistant/contents/{room_id}")
         )
         assert isinstance(target.route.resource, frontend.IndexView)
-        for name in ("panel.js", "labels.js", "uqr.js"):
+        for name in ("panel.js", "labels.js", "uqr.js", "consumables-card.yaml"):
             asset = await router.resolve(
                 make_mocked_request("GET", f"/storage_assistant_assets/{name}")
             )
@@ -304,6 +306,7 @@ async def test_config_flow_and_agent(tmp_path, monkeypatch):
             in (await speak("Find keys")).response.speech["plain"]["speech"]
         )
         await check_consumables(hass, entry, ai_context)
+        await check_consumable_sensors(hass, entry)
         unloaded = entry.runtime_data
         assert await hass.config_entries.async_unload(entry.entry_id)
         revision = unloaded.data["revision"]
@@ -414,3 +417,127 @@ async def check_consumables(hass, entry, context):
     assert hass.states.is_state(entity, "1")
     assert not manager.listeners
     assert entry.runtime_data.data["items"][iid]["spots"][0]["qty"] == 2
+
+
+async def check_consumable_sensors(hass, entry):
+    """Load the shipped card and exercise inventory changes on a running HA core."""
+    card = yaml.safe_load(
+        (
+            Path(__file__).parents[1]
+            / "custom_components/storage_assistant/consumables-card.yaml"
+        ).read_text(encoding="utf-8")
+    )
+    assert card["type"] == "markdown"
+    template = Template(card["content"], hass)
+    registry = er.async_get(hass)
+    aggregate = "sensor.storage_assistant_low_stock"
+    batteries = "sensor.storage_assistant_aa_batteries"
+
+    def registered():
+        return [
+            entity
+            for entity in er.async_entries_for_config_entry(registry, entry.entry_id)
+            if entity.domain == "sensor" and entity.entity_id != aggregate
+        ]
+
+    async def expose(enabled):
+        flow = hass.config_entries.options
+        form = await flow.async_init(entry.entry_id)
+        result = await flow.async_configure(
+            form["flow_id"], user_input={**entry.options, "expose_consumables": enabled}
+        )
+        assert result["type"] == "create_entry"
+        await hass.async_block_till_done()
+        assert entry.state.value == "loaded", entry.reason
+
+    assert not entry.options["expose_consumables"]
+    assert not registered() and hass.states.get(batteries) is None
+    assert "No consumables" in template.async_render()
+    await expose(True)
+    manager = entry.runtime_data
+    assert [entity.entity_id for entity in registered()] == [batteries]
+    assert hass.states.is_state(batteries, "2")
+    attrs = hass.states.get(batteries).attributes
+    assert attrs["item_name"] == "AA batteries"
+    assert attrs["reorder_level"] == 2 and attrs["low_stock"] is True
+    assert not set(attrs).intersection(
+        {"photo", "spots", "locations", "aliases", "shopping", "notify"}
+    )
+    assert "AA batteries" in template.async_render()
+    assert "resistors" not in template.async_render()
+
+    async def say(text):
+        reply = await manager.command(text, "stock")
+        assert not reply.follow_up, reply.text
+        await hass.async_block_till_done()
+
+    await say("I bought three AA batteries")
+    assert hass.states.is_state(batteries, "5")
+    assert hass.states.get(batteries).attributes["low_stock"] is False
+    await say("Store 4 tea bags in Pantry as a consumable")
+    tea = "sensor.storage_assistant_tea_bags"
+    assert hass.states.is_state(tea, "4")
+    assert hass.states.get(tea).attributes["reorder_level"] == 0
+    await say("Also store 2 tea bags in Cupboard")
+    assert hass.states.is_state(tea, "6")
+    await say("I used four tea bags from Pantry")
+    assert hass.states.is_state(tea, "2")
+    await say("I used two tea bags from Cupboard")
+    assert hass.states.is_state(tea, "0")
+    page = template.async_render()
+    assert page.index("tea bags") < page.index("AA batteries")
+    assert "<strong>Out</strong>" in page and "OK" in page
+    assert "Cupboard" not in page and "Pantry" not in page
+    assert len(registered()) == 2
+
+    iid = next(k for k, v in manager.data["items"].items() if v["name"] == "tea bags")
+    uid = registry.async_get(tea).unique_id
+
+    async def save(**settings):
+        item = manager.data["items"][iid]
+        fields = {
+            "kind": "items",
+            "identifier": iid,
+            "name": item["name"],
+            "spots": item["spots"],
+            **settings,
+        }
+        await manager.edit("save", fields, "stock", manager.data["revision"])
+        await hass.async_block_till_done()
+
+    await save(name="Tea & coffee <bags>", unit="packs", minimum=7)
+    assert registry.async_get(tea).unique_id == uid
+    attrs = hass.states.get(tea).attributes
+    assert attrs["unit_of_measurement"] == "packs" and attrs["reorder_level"] == 7
+    assert attrs["friendly_name"] == "Storage Assistant Tea & coffee <bags>"
+    page = template.async_render()
+    assert "Tea &amp; coffee &lt;bags&gt;" in page and "(packs)" in page and ">7</td>" in page
+    assert "<bags>" not in page
+    await save(spots=[dict(s, qty=3) for s in manager.data["items"][iid]["spots"]])
+    assert hass.states.is_state(tea, "6")
+    assert "<strong>Low</strong>" in template.async_render()
+    await save(minimum=5, unit="")
+    assert hass.states.get(tea).attributes["low_stock"] is False
+    assert "packs" not in template.async_render()
+    await save(consumable=False)
+    assert registry.async_get(tea) is None and hass.states.get(tea) is None
+    await say("Undo that")
+    assert next(e for e in registered() if e.unique_id == uid)
+    await manager.edit(
+        "delete",
+        {"kind": "items", "identifier": iid},
+        "stock",
+        manager.data["revision"],
+    )
+    await hass.async_block_till_done()
+    assert [entity.entity_id for entity in registered()] == [batteries]
+    assert "Tea &amp;" not in template.async_render()
+    await expose(False)
+    assert not registered() and hass.states.get(batteries) is None
+    assert hass.states.is_state(aggregate, "0")
+    assert "No consumables" in template.async_render()
+    assert not manager.listeners
+    await expose(True)
+    assert hass.states.is_state(batteries, "5")
+    assert len(registered()) == 1
+    assert "AA batteries" in template.async_render()
