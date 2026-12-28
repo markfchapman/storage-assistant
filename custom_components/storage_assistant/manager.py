@@ -5,10 +5,40 @@ import time
 from copy import deepcopy
 from datetime import UTC, datetime
 
-from .inventory import Inventory, Problem, blank, key, new_id
+from .inventory import Inventory, Problem, blank, cell_label, key, new_id
 from .speech import Dialogue, Reply, Session
 
 SESSION_SECONDS = 240
+
+
+def set_compartment_label(place, value):
+    label = " ".join(value.split())
+    if len(label) > 60:
+        raise Problem("Use a compartment label of up to 60 characters.")
+    if label:
+        place["compartment_label"] = label
+    else:
+        place.pop("compartment_label", None)
+
+
+def set_grid_types(inv, unit, labels):
+    """Only change addressed children of this unit, even when other units share codes."""
+    if unit not in inv.places or inv.places[unit].get("area_id"):
+        raise Problem("Choose a storage unit.")
+    remaining = dict(labels)
+    for child in inv.places.values():
+        if child["parent"] != unit:
+            continue
+        # Match the first address in the name or aliases, as in the panel.
+        for title in (child["name"], *child["aliases"]):
+            if code := cell_label(key(title)).upper():
+                if code in labels:
+                    if code not in remaining:
+                        raise Problem(f"More than one compartment matches {code}.")
+                    set_compartment_label(child, remaining.pop(code))
+                break
+    if remaining:
+        raise Problem("A compartment type is outside the grid.")
 
 
 class Manager:
@@ -112,10 +142,25 @@ class Manager:
             identifier = fields.get("identifier")
             if command == "delete":
                 message = f"Removed {inv.delete(kind, identifier)}."
+            elif command == "set_types":
+                if kind != "places" or not fields.get("compartment_labels"):
+                    raise Problem("Select compartments to update.")
+                set_grid_types(inv, identifier, fields["compartment_labels"])
+                message = (
+                    f"Updated compartment types in {inv.places[identifier]['name']}."
+                )
             elif command == "save":
                 title = fields["name"]
                 parent = fields.get("parent") or None
                 created = not identifier
+                labels = fields.get("compartment_labels")
+                if labels and not (
+                    created
+                    and kind == "places"
+                    and "rows" in fields
+                    and "columns" in fields
+                ):
+                    raise Problem("Bulk labels require a new compartment grid.")
                 if created:
                     if kind == "places":
                         identifier = inv.add_place(title, parent)
@@ -153,15 +198,7 @@ class Manager:
                 else:
                     place = inv.places[identifier]
                     if "compartment_label" in fields:
-                        label = " ".join(fields["compartment_label"].split())
-                        if len(label) > 60:
-                            raise Problem(
-                                "Use a compartment label of up to 60 characters."
-                            )
-                        if label:
-                            place["compartment_label"] = label
-                        else:
-                            place.pop("compartment_label", None)
+                        set_compartment_label(place, fields["compartment_label"])
                     if "rows" in fields or "columns" in fields:
                         inv.add_grid(
                             identifier,
@@ -169,6 +206,8 @@ class Manager:
                             fields.get("columns", 0),
                             letters_across=fields.get("letters_across"),
                         )
+                        if labels:
+                            set_grid_types(inv, identifier, labels)
                     elif "letters_across" in fields and not place.get("area_id"):
                         place["letters_across"] = fields["letters_across"]
                 message = f"{'Created' if created else 'Updated'} {title}."

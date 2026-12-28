@@ -4,7 +4,7 @@
 
 Remember where you put things with Home Assistant Assist. Say **“Store resistors in Parts Rack drawer D1”** and later **“Find resistors.”** A single household inventory holds locations, quantities, photos and recent changes on your Home Assistant server.
 
-**Version 0.5.0** · English · Home Assistant Core 2026.12 or newer · Tested with Core 2026.12.3
+**Version 0.6.0** · English · Home Assistant Core 2026.12 or newer · Tested with Core 2026.12.3
 
 ![Storage Assistant in dark mode showing rooms and storage locations](docs/inventory.png)
 
@@ -29,8 +29,8 @@ Add **Storage Assistant** under **Settings → Devices & services → Add integr
 
 1. Go to **Settings → Voice assistants** and edit the assistant used by your speaker. Keep **OpenAI Conversation** as its conversation agent. Leave your wake word, voice and speech recognition as they are.
 2. Open [Agent settings → AI tools](https://www.home-assistant.io/voice_control/assist_create_open_ai_personality/) and select **Device control**. Leave the administrator-only **Home Assistant** tool set off for speakers.
-3. Go to **Settings → Devices & services → Storage Assistant** and open the configuration cog. Select the **same conversation agent**. Enable **Search inventory**, **Add items** and **Create locations** to store things in new places by voice. Enable **Move items** to relocate them.
-4. Save and start a fresh Assist conversation. Say **“Store resistors in Parts Rack D1”**, then **“Find resistors.”** The first command can create the item. You do not need to enter it in the sidebar first.
+3. Go to **Settings → Devices & services → Storage Assistant** and open the configuration cog. Select the **same conversation agent**. Enable **Search inventory**, **Add items** and **Move items**. Set up your locations with [Quick setup](#quick-setup). Also enable **Create locations** if you want to create missing locations by voice.
+4. Save and start a fresh Assist conversation. Use an existing location. For example, say **“Store resistors in Parts Rack D1”**, then **“Find resistors.”** The first command can create the item. You do not need to enter it in the sidebar first.
 
 All permissions start off on a new installation. Upgrades keep the previous search setting and leave all write permissions off. Each switch works independently.
 
@@ -55,11 +55,25 @@ Say **“Storage Assistant status”** to check the connection and assigned room
 
 ## Manual installation
 
-Download the installation ZIP named `storage-assistant-0.5.0.zip` from the [release page](https://github.com/markfchapman/storage-assistant/releases/latest) and extract it into your Home Assistant configuration directory. Check that `/config/custom_components/storage_assistant/manifest.json` exists. Restart Home Assistant and follow the setup steps above. Back up your configuration before replacing an existing installation.
+Download the installation ZIP named `storage-assistant-0.6.0.zip` from the [release page](https://github.com/markfchapman/storage-assistant/releases/latest) and extract it into your Home Assistant configuration directory. Check that `/config/custom_components/storage_assistant/manifest.json` exists. Restart Home Assistant and follow the setup steps above. Back up your configuration before replacing an existing installation.
 
 ## Rooms and locations
 
-Open **Storage Assistant → Locations** to browse your Home Assistant areas. Choose a room, then **Add sublocation**. Name it after the storage you use, such as a toolbox, pantry shelf or parts rack. Nest locations as needed, or store items directly in a room. **View all items** includes contents at every level below you.
+Open **Storage Assistant → Locations** to browse Home Assistant rooms. Use **Add sublocation** to nest storage inside a unit, or store items directly in a room. **View all items** includes everything below the selected location.
+
+### Quick setup
+
+1. Select **Quick setup** and choose a Home Assistant room. If you opened a room first, it is already selected. Give the unit a name and optionally add comma-separated voice aliases.
+2. Select **Compartment grid** or **Single space**. To reuse another unit, select it under **Layout → Copy layout from**. Only its dimensions, letter direction and compartment types are copied. The new unit starts empty.
+3. Set the width and depth from 1 to 26. For a rack five wide and seven deep, choose **5 columns**, **7 rows** and **Across the columns**. The preview shows **A1–E7**, with 35 compartments.
+4. Choose **Drawer**, **Cupboard**, **Box**, **Basket** or **Custom** and tap each matching compartment. For example, enter “Pull-out bin” under **Custom**. Tap a cell again with the same type to clear it, or use **Clear** and tap several cells. Leave open spaces untyped.
+5. Select **Create unit**. The unit opens immediately. You can tap a compartment to add an item or say **“Store resistors in Workshop rack drawer D2.”**
+
+![Quick setup showing a five-column, seven-row rack with several compartment types in the Office](docs/quick-setup.png)
+
+On an existing grid, use **Edit types** to change several compartments in one save. Addresses, stored items and usual homes stay in place. **Undo last edit** can reverse a recent setup or type change in one step.
+
+To keep location creation in the UI while using ChatGPT to manage items, enable **Search inventory**, **Add items** and **Move items** and leave **Create locations** off. If the speaker often mishears a unit's name, add the alternate spelling as a voice alias.
 
 ### Use the speaker's room
 
@@ -73,13 +87,13 @@ The room comes from the speaker's configuration. If Assist supplies no assigned 
 
 **Already have a unit?** Open it under **Other locations** or in its current room. Choose **Edit** and set **Inside** to the correct room to move the unit and everything in it. Do this before using a room's speaker to store things there. New locations are created inside the speaker's room.
 
-### Optional compartment grids
+### More ways to set up compartments
 
 1. When adding a location, expand **Create labelled compartments**. On an existing unit, open **Edit → Compartment layout**.
 2. Choose whether letters run **Across the columns** or **Down the rows**. Enter the physical width in columns and depth in rows, from 1 to 26 each. Check the address preview before saving.
-3. Open a compartment and tap **Add item** to store something there. Use **Edit → Compartment label** to describe it in your own words, such as “Drawer”, “Cupboard” or “Pull-out bin”. Use **Add sublocation** for separate boxes or drawers that share one compartment.
+3. Open a compartment and tap **Add item** to store something there. Use **Edit → Compartment type** to describe it in your own words, such as “Drawer”, “Cupboard” or “Pull-out bin”. Use **Add sublocation** for separate boxes or drawers that share one compartment.
 
-For example, **“Create a grid called Parts Rack five wide and seven deep”** creates 35 compartments, with A1 to E1 across the first row and A7 to E7 across the last. Substitute your own name and dimensions. To choose another room, say **“Create a grid called Seed Trays in the greenhouse three wide and four deep.”**
+With the local agent or an AI agent allowed to create locations, **“Create a grid called Parts Rack five wide and seven deep”** creates 35 compartments, with A1 to E1 across the first row and A7 to E7 across the last. Substitute your own name and dimensions. To choose another room, say **“Create a grid called Seed Trays in the greenhouse three wide and four deep.”**
 
 ![A user-defined parts rack with lettered columns, numbered rows and optional labels](docs/compartments.png)
 

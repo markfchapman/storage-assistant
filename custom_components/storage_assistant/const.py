@@ -3,7 +3,7 @@
 DOMAIN = "storage_assistant"
 TITLE = "Storage Assistant"
 PANEL = "storage-assistant"
-VERSION = "0.5.0"
+VERSION = "0.6.0"
 
 AI_PERMISSIONS = (
     "allow_lookup",

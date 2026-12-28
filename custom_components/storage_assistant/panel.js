@@ -6,6 +6,26 @@ const cellCode = place => {
   const pattern=/^(?:(?:drawer|cupboard|shelf|box|compartment) )?([A-Z])([1-9]\d?)$/i;
   return [place.name,...(place.aliases||[])].map(value=>pattern.exec(value)).find(Boolean);
 };
+const address = (r,c,across) => String.fromCharCode(65+(across?c:r))+((across?r:c)+1);
+
+// Only complete rectangles can be displayed or reused as a grid.
+const gridLayout = (places,parent,ids) => {
+  const cells=new Map();
+  let rows=0,columns=0;
+  for(const id of ids){
+    const m=cellCode(places[id]);
+    if(!m)continue;
+    const r=m[1].toUpperCase().charCodeAt(0)-64,c=Number(m[2]);
+    const code=m[1].toUpperCase()+c;
+    if(c>26||cells.has(code))return null;
+    rows=Math.max(rows,r);columns=Math.max(columns,c);
+    cells.set(code,id);
+  }
+  if(!cells.size||cells.size!==rows*columns)return null;
+  const across=!!places[parent].letters_across;
+  if(across)[rows,columns]=[columns,rows];
+  return {rows,columns,across,cells};
+};
 const placeTitle = p => p.compartment_label ? p.name+" · "+p.compartment_label : p.name;
 const glyph = name => `<ha-icon icon="mdi:${name}" aria-hidden="true"></ha-icon>`;
 const brand = `<svg width="33" height="33" viewBox="0 0 64 64" aria-hidden="true">
@@ -181,6 +201,74 @@ summary{cursor:pointer}
 @media(max-width:420px){.slot span,.slot .slot-label{font-size:11px}}
 #tools #scope{min-width:84px;flex:1;max-width:50%}.group{padding:10px 14px}
 }
+.type-heading{padding-block:6px}
+.type-heading button{font-size:14px;color:var(--accent-ink);padding:8px 5px}
+/* Quick setup shares the saved shelf's addressing and the active HA theme. */
+dialog:has(.setup){width:min(870px,95vw);padding:0}
+dialog:has(.type-edit){width:min(610px,95vw)}
+.setup.type-edit{grid-template-columns:minmax(0,1fr);gap:8px}
+.type-edit>p{overflow-wrap:anywhere}
+#form:has(.setup)>.top{padding:19px 24px;border-bottom:1px solid var(--line)}
+.setup{display:grid;grid-template-columns:minmax(0,.84fr) minmax(0,1.16fr);gap:26px;padding:21px 24px 0}
+.setup [hidden],.setup #unit-single[hidden]{display:none}
+.setup label{margin:0 0 13px}
+.setup fieldset{margin:0;padding:0;border:0;min-width:0}
+.setup fieldset label:last-child{margin:0}
+.unit-fields select{width:100%;text-overflow:ellipsis}
+.unit-size{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:13px}
+.unit-size label{margin:0 0 5px}
+.stepper{display:flex;align-items:center;justify-content:space-between;border-radius:10px;border:1px solid var(--line)}
+.stepper button{padding:10px;color:var(--accent-ink)}
+.stepper input{appearance:textfield;border:0;background:none;min-width:0;width:100%;text-align:center;font-weight:650}
+.stepper input::-webkit-inner-spin-button,.stepper input::-webkit-outer-spin-button{-webkit-appearance:none}
+.unit-preview{background:var(--subtle);border:1px solid var(--line);border-radius:16px;padding:16px;min-width:0}
+#grid-total{margin-bottom:14px}
+#grid-total strong{font-size:17px}
+#grid-total span{font-size:14px;font-weight:600;color:var(--accent-ink)}
+#cells{display:grid;grid-template-columns:repeat(var(--columns),minmax(47px,1fr));overflow:auto;max-height:min(368px,54dvh);gap:5px;padding:3px;margin:-3px;overscroll-behavior:contain}
+#cells button,.brushes button{--color:var(--accent);background:var(--surface);border:1px solid var(--line);border-radius:8px}
+#cells button{flex-direction:column;gap:0;min-width:0;height:47px;padding:0 2px;line-height:1.25;font-variant-numeric:tabular-nums}
+#cells button span{font-size:11px;font-weight:550;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;max-width:100%}
+#cells button:hover,.brushes button:hover{border-color:var(--accent)}
+#cells button[data-kind="1"],.brushes [data-brush="1"]{--color:var(--warn)}
+#cells button[data-kind="2"],.brushes [data-brush="2"]{--color:#a17ee7}
+#cells button[data-kind="3"],.brushes [data-brush="3"]{--color:#26a586}
+#cells button[data-kind="4"],.brushes [data-brush="4"]{--color:#d97298}
+#cells [data-kind]:not([data-kind=""]),.brushes [aria-pressed="true"]{
+  border-color:color-mix(in srgb,var(--color) 68%,var(--line));
+  color:color-mix(in srgb,var(--ink) 64%,var(--color));
+  background:color-mix(in srgb,var(--color) 17%,var(--surface))
+}
+.type-title{margin:8px 0 2px;font-size:14px;font-weight:600}
+.type-title button{font-size:13px;color:var(--accent-ink);padding:7px 6px}
+.type-title [aria-pressed="true"]{background:var(--tint);box-shadow:inset 0 0 0 1px var(--accent)}
+.brushes{display:flex;flex-wrap:wrap;gap:5px}
+.brushes button{padding:8px 7px;font-size:13px;flex:1}
+.brushes [aria-pressed="true"]{box-shadow:inset 0 0 0 1px var(--color)}
+.unit-preview input.field{width:100%;margin-top:8px}
+.unit-preview p{margin:8px 0 0}
+#unit-single{display:grid;align-content:center;text-align:center;justify-items:center}
+#unit-single .art{display:block;width:74%;margin:0 0 16px}
+#unit-single p{max-width:32ch}
+#form:has(.setup)>#error{padding:0 24px}
+#form:has(.setup)>.row:last-child{position:sticky;bottom:0;background:var(--surface);padding:15px 24px;z-index:1}
+@media(max-width:780px){
+  #tools:has(#quick){display:grid;grid-template-columns:1fr 1fr}
+  #tools:has(#quick) #scope{grid-column:1/-1;width:100%;max-width:none}
+  #tools:has(#quick) button{font-size:14px;padding:10px 5px;gap:4px}
+  dialog:has(.setup){width:min(520px,96vw);max-height:96dvh}
+  #form:has(.setup)>.top{padding:12px 15px}
+  .setup{grid-template-columns:minmax(0,1fr);gap:16px;padding:14px 15px 0}
+  .unit-preview{padding:12px}
+  #form:has(.setup)>#error{padding:0 15px}
+  #form:has(.setup)>.row:last-child{padding:10px 15px}
+  .setup input,.setup select{font-size:16px}
+  #cells{gap:4px}
+  #cells button span{font-size:10px;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.1}
+  #cells button{padding:0 1px}
+  .brushes button{min-height:40px}
+  #unit-single .art{display:none}
+}
 `;
 
 class StoragePanel extends HTMLElement {
@@ -236,9 +324,11 @@ class StoragePanel extends HTMLElement {
       const button=e.target.closest("button");
       if(!button)return;
       const {id,create,open,view,item}=button.dataset;
-      if(open!==undefined)this.changeTab("places",open);
+      if(button.hasAttribute("data-types"))this.quickSetup(this.scope);
+      else if(open!==undefined)this.changeTab("places",open);
       else if(view)this.changeTab("items",view);
       else if(item)this.editor("items",item);
+      else if(create==="unit")this.quickSetup();
       else if(create)this.editor(create,null,this.scope);
       else if(id)this.editor(this.tab,id);
     };
@@ -334,7 +424,9 @@ class StoragePanel extends HTMLElement {
       ${isItem?`<select id="scope" aria-label="Filter by location"><option value="">All locations</option>
       <option value="away">To put away</option>${this.options(this.scope)}</select>`:
         rooms.length?`<select id="scope" aria-label="Go to room"><option value="">All rooms</option>${roomChoices}</select>`:""}
-      <button id="create" class="primary">${glyph("plus")}Add ${isItem?"item":this.scope?"sublocation":"location"}</button>`;
+      <button id="create" class="${isItem?"primary":"secondary"}">${glyph("plus")}Add ${isItem?"item":this.scope?"sublocation":"location"}</button>
+      ${isItem?"":`<button id="quick" class="primary">${glyph("view-grid-plus-outline")}Quick setup</button>`}`;
+    if(this.$("#quick"))this.$("#quick").onclick=()=>this.quickSetup();
     if(this.$("#create"))this.$("#create").onclick=()=>this.editor(this.tab,null,this.scope);
     if(this.$("#scope")){
       this.$("#scope").value=isItem?this.scope:rooms.find(id=>this.contains(this.scope,id))||"";
@@ -408,25 +500,15 @@ class StoragePanel extends HTMLElement {
       if(rooms.length)html+=group("Home Assistant rooms")+rooms.map(row).join("");
       if(other.length)html+=group(rooms.length?"Other locations":"Locations")+other.map(row).join("");
     }else{
-      // Derive a rectangular shelf from the labels, including grids saved by older versions.
-      const cells=new Map();
-      let rows=0,columns=0;
-      if(!search)for(const id of ids){
-        const m=cellCode(places[id]);
-        if(!m)continue;
-        const r=m[1].toUpperCase().charCodeAt(0)-64, c=Number(m[2]);
-        const code=m[1].toUpperCase()+c;
-        if(c>26||cells.has(code)){cells.clear();break}
-        rows=Math.max(rows,r);columns=Math.max(columns,c);
-        cells.set(code,id);
-      }
+      const layout=!search && gridLayout(places,here,ids);
       const drawn=new Set();
-      if(cells.size && cells.size===rows*columns){
-        const across=places[here].letters_across;
-        if(across)[rows,columns]=[columns,rows];
-        html+=group("Compartments · "+number(columns,"column")+" × "+number(rows,"row"))+`<div class="shelf" style="--columns:${columns}">`;
-        for(let r=0;r<rows;r++)for(let c=1;c<=columns;c++){
-          const code=across?String.fromCharCode(64+c)+(r+1):String.fromCharCode(65+r)+c;
+      if(layout){
+        const {rows,columns,across,cells}=layout;
+        html+=`<div class="group top type-heading"><span>Compartments · ${number(columns,"column")} × ${number(rows,"row")}</span>
+          <button data-types>${glyph("pencil-outline")}Edit types</button></div>
+          <div class="shelf" style="--columns:${columns}">`;
+        for(let r=0;r<rows;r++)for(let c=0;c<columns;c++){
+          const code=address(r,c,across);
           const id=cells.get(code), label=places[id].compartment_label;
           const names=[...(contents.get(id)||[])];
           const summary=names.length?names[0]+(names.length>1?" +"+(names.length-1):""):children.has(id)?number(children.get(id).length,"location"):"Empty";
@@ -481,11 +563,199 @@ class StoragePanel extends HTMLElement {
     if(!this.query && !this.scope){
       if(this.tab==="history")empty=`<h2>No changes yet</h2><p>Your most recent 200 changes will appear here.</p>`;
       else empty=`<h2>Remember your first item</h2>
-        <p>Try saying “Store batteries in the kitchen drawer” to Assist. It can create the location as you go.</p>
-        <button class="secondary" data-create="places">${glyph("plus")}Add a location</button>`;
+        <p>Choose a room and set up a storage unit, then add items here or by voice.</p>
+        <button class="secondary" data-create="unit">${glyph("view-grid-plus-outline")}Quick setup</button>`;
     }else if(this.scope==="away"&&!this.query)empty=`<h2>Everything is home</h2><p>No items need putting away.</p>`;
     this.$("#list").innerHTML=rows.length?head+rows.join(""):`<div class="empty">${this.thumbnail({},"archive-outline")}${empty}</div>`;
     this.$("#size").textContent=rows.length+" "+(rows.length===1?"entry":"entries");
+  }
+
+  quickSetup(unit=""){
+    const dialog=this.$("dialog"),form=this.$("#form");
+    const {places,revision}=this.data;
+    const rooms=this.paths.filter(([id])=>places[id].area_id);
+    const current=rooms.find(([id])=>this.contains(this.scope,id))?.[0];
+    const children=new Map(),templates=new Map();
+    for(const [id] of this.paths){
+      const parent=places[id].parent;
+      if(!parent||places[parent].area_id)continue;
+      if(!children.has(parent))children.set(parent,[]);
+      children.get(parent).push(id);
+    }
+    for(const [id] of this.paths){
+      if(!children.has(id))continue;
+      const grid=gridLayout(places,id,children.get(id));
+      if(grid)templates.set(id,grid);
+    }
+    const existing=templates.get(unit);
+    if(unit&&!existing){this.notify("Open a complete grid to edit its types.");return}
+    const dimension=(key,label)=>`<div><label for="dim-${key}">${label}</label>
+      <div class="stepper">
+        <button type="button" data-step="-1" aria-label="Decrease ${key}">${glyph("minus")}</button>
+        <input id="dim-${key}" name="${key}" type="number" inputmode="numeric" required min="1" max="26" value="4">
+        <button type="button" data-step="1" aria-label="Increase ${key}">${glyph("plus")}</button>
+      </div></div>`;
+    form.innerHTML=`<div class="top"><div class="title"><span class="thumb">${glyph("view-grid-plus-outline")}</span><h2>${existing?"Compartment types":"Quick setup"}</h2></div>
+      <button type="button" class="icon" id="close" aria-label="Close">${glyph("close")}</button></div>
+      <div class="setup ${existing?"type-edit":""}">
+        ${existing?`<p class="muted">${esc(this.path(unit))}</p>`:""}
+        <fieldset class="unit-fields" ${existing?"hidden disabled":""}>
+          <label>Home Assistant room<select name="parent" ${rooms.length?"required":""}>
+            ${rooms.length?`<option value="">Choose a room</option>`:`<option value="">Home</option>`}
+            ${rooms.map(([id,path])=>`<option value="${esc(id)}" ${current===id?"selected":""}>${esc(path)}</option>`).join("")}
+          </select></label>
+          ${rooms.length?"":`<p class="muted">There are no Home Assistant areas yet. This unit will be saved under Home.</p>`}
+          <label>Unit name<input name="title" class="field" maxlength="120" required placeholder="e.g. Parts rack" autocomplete="off"></label>
+          <label>Voice aliases (optional)<input name="aliases" class="field" placeholder="Separate other names with commas" autocomplete="off"></label>
+          <label>Layout<select name="layout">
+            <option value="grid">Compartment grid</option>
+            <option value="single">Single space</option>
+            ${templates.size?`<optgroup label="Copy layout from">${[...templates].map(([id,g])=>
+              `<option value="${esc(id)}">${esc(this.path(id))} · ${g.columns} × ${g.rows}</option>`).join("")}</optgroup>`:""}
+          </select></label>
+          <fieldset id="dimensions">
+            <div class="unit-size">${dimension("columns","Columns (width)")}${dimension("rows","Rows (depth)")}</div>
+            <label>Letters run<select name="axis"><option value="across">Across the columns</option><option value="down">Down the rows</option></select></label>
+          </fieldset>
+        </fieldset>
+        <section id="unit-grid" class="unit-preview">
+          <div id="grid-total" class="top" role="status"></div>
+          <div id="cells" aria-label="Compartment preview" role="group"></div>
+          <div class="top type-title">Compartment type<button type="button" data-brush="clear" aria-pressed="false">Clear</button></div>
+          <div class="brushes" role="group" aria-label="Compartment type">
+            ${["Drawer","Cupboard","Box","Basket","Custom"].map((name,i)=>`<button type="button" data-brush="${i}" aria-pressed="${!i}">${name}</button>`).join("")}
+          </div>
+          <input name="custom" class="field" aria-label="Custom compartment type" maxlength="60" placeholder="e.g. Pull-out bin" hidden>
+          <p class="muted">Choose a type and tap compartments to apply it. Tap again to clear.</p>
+        </section>
+        <section id="unit-single" class="unit-preview" hidden>${art}<h2>Single space</h2><p class="muted">Store items directly in this unit. You can add compartments later.</p></section>
+      </div>
+      <div id="error" role="alert"></div>
+      <div class="row"><button type="button" class="push" id="cancel">Cancel</button>
+        <button type="submit" class="primary">${existing?"Save types":"Create unit"}</button></div>`;
+    const {parent,title,aliases,layout,columns,rows,axis,custom}=form.elements;
+    const cells=this.$("#cells"),total=this.$("#grid-total"),dims=this.$("#dimensions");
+    const submit=form.querySelector('[type="submit"]'),error=this.$("#error");
+    const brushes=[...form.querySelectorAll(".brushes button")];
+    let brush=brushes[0];
+    // Labels stay in their physical positions when the address direction changes.
+    const labels=new Map();
+    const paint=button=>{
+      const label=labels.get(button.dataset.position)||"";
+      const code=button.dataset.code;
+      const kind=brushes.find(b=>b.textContent===label);
+      button.dataset.kind=label?(kind?.dataset.brush||"4"):"";
+      button.setAttribute("aria-label",button.title=label?code+" · "+label:code);
+      button.innerHTML=`<strong>${code}</strong>${label?`<span>${esc(label)}</span>`:""}`;
+    };
+    const render=()=>{
+      const single=layout.value==="single";
+      dims.disabled=dims.hidden=this.$("#unit-grid").hidden=single;
+      this.$("#unit-single").hidden=!single;
+      if(single)return;
+      const h=rows.valueAsNumber,w=columns.valueAsNumber,across=axis.value==="across";
+      cells.replaceChildren();
+      if(!rows.validity.valid||!columns.validity.valid){
+        total.textContent="Enter 1 to 26 columns and rows.";
+        return;
+      }
+      total.innerHTML=`<strong>${w*h} compartment${w*h===1?"":"s"}</strong><span>${w*h===1?"A1":"A1 – "+address(h-1,w-1,across)}</span>`;
+      cells.style.setProperty("--columns",w);
+      const fragment=document.createDocumentFragment();
+      for(let r=0;r<h;r++)for(let c=0;c<w;c++){
+        const cell=document.createElement("button");
+        cell.type="button";
+        cell.dataset.position=r+","+c;
+        cell.dataset.code=address(r,c,across);
+        paint(cell);
+        fragment.append(cell);
+      }
+      cells.append(fragment);
+    };
+    layout.onchange=()=>{
+      const grid=templates.get(layout.value);
+      if(grid){
+        columns.value=grid.columns;rows.value=grid.rows;
+        axis.value=grid.across?"across":"down";
+        labels.clear();
+        for(let r=0;r<grid.rows;r++)for(let c=0;c<grid.columns;c++){
+          const id=grid.cells.get(address(r,c,grid.across));
+          const label=places[id].compartment_label;
+          if(label)labels.set(r+","+c,label);
+        }
+        layout.value="grid";
+      }
+      render();
+    };
+    for(const el of [columns,rows,axis])el.oninput=render;
+    for(const button of dims.querySelectorAll("[data-step]"))button.onclick=()=>{
+      const input=button.parentNode.querySelector("input");
+      if(button.dataset.step==="1")input.stepUp();else input.stepDown();
+      render();
+    };
+    const tools=[...brushes,this.$('[data-brush="clear"]')];
+    for(const opt of tools)opt.onclick=()=>{
+      brush=opt;
+      for(const b of tools)b.setAttribute("aria-pressed",b===brush);
+      custom.hidden=brush.dataset.brush!=="4";
+      if(!custom.hidden)custom.focus();
+    };
+    cells.onclick=e=>{
+      const cell=e.target.closest("button");
+      if(!cell)return;
+      const label=custom.hidden?brush.textContent:custom.value.trim().replace(/\s+/g," ");
+      if(!label){custom.focus();error.textContent="Enter a custom type before selecting a compartment.";return}
+      error.textContent="";
+      const pos=cell.dataset.position;
+      if(brush.dataset.brush==="clear"||labels.get(pos)===label)labels.delete(pos);else labels.set(pos,label);
+      paint(cell);
+    };
+    custom.onkeydown=e=>{if(e.key==="Enter")e.preventDefault()};
+    this.$("#close").onclick=this.$("#cancel").onclick=()=>dialog.close();
+    form.onsubmit=async e=>{
+      e.preventDefault();
+      if(submit.disabled)return;
+      const fields={kind:"places"};
+      if(existing){
+        fields.identifier=unit;
+      }else{
+        fields.parent=parent.value;
+        fields.name=title.value.trim();
+        fields.aliases=aliases.value.split(",").map(s=>s.trim()).filter(Boolean);
+        if(!fields.name){title.focus();error.textContent="Give this unit a name.";return}
+        if(!dims.disabled){
+          fields.columns=columns.valueAsNumber;
+          fields.rows=rows.valueAsNumber;
+          fields.letters_across=axis.value==="across";
+        }
+      }
+      if(!dims.disabled){
+        fields.compartment_labels={};
+        for(const cell of cells.children){
+          const code=cell.dataset.code,label=labels.get(cell.dataset.position)||"";
+          const original=existing?places[existing.cells.get(code)].compartment_label||"":"";
+          if(label!==original)fields.compartment_labels[code]=label;
+        }
+        if(existing&&!Object.keys(fields.compartment_labels).length){dialog.close();return}
+      }
+      submit.disabled=true;
+      try{
+        const result=await this.request(existing?"set_types":"save",{fields,revision});
+        if(!form.contains(submit))return;
+        dialog.close();
+        if(!existing){
+          const added=Object.keys(result.inventory.places).find(id=>!places[id] &&
+            (result.inventory.places[id].parent||"")===fields.parent);
+          this.changeTab("places",added||fields.parent);
+        }
+        this.notify(result.speech);
+      }catch(err){error.textContent=err.message||"Could not save the unit."}
+      finally{submit.disabled=false}
+    };
+    if(existing)layout.value=unit;
+    layout.onchange();
+    dialog.showModal();
+    if(!existing)(current||!rooms.length?title:parent).focus();
   }
 
   guide(){
@@ -535,7 +805,7 @@ class StoragePanel extends HTMLElement {
         `${room?"":`<label>Inside<select name="parent"><option value="">Home</option>${this.options(id?record.parent:parent,id)}</select></label>`}
         ${id?`<div class="row nested"><button type="button" id="child" class="secondary">${glyph("plus")}Add location here</button>
           <button type="button" id="contents">${glyph("magnify")}View contents</button></div>`:""}
-        ${!room&&id&&(cellCode(record)||record.compartment_label)?`<label>Compartment label (optional)
+        ${!room&&id&&(cellCode(record)||record.compartment_label)?`<label>Compartment type (optional)
           <input class="field" maxlength="60" name="compartment_label" value="${esc(record.compartment_label)}" placeholder="e.g. Drawer, basket or cable tray"></label>`:""}
         ${room?"":`<details><summary>${id?"Compartment layout":"Create labelled compartments"}</summary>
           <label>Letters run<select name="axis">

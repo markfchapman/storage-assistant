@@ -183,6 +183,79 @@ async def test_grid_and_manual_edit(manager, say):
         await manager.edit("save", {"kind": "places", "name": "desk"}, "panel", 0)
 
 
+async def test_room_setup_and_edit_types(manager):
+    await manager.sync_areas({"o": ("Office", []), "g": ("Garage", [])})
+    fields = {
+        "kind": "places",
+        "name": "Workshop rack",
+        "aliases": ["Parts shelf"],
+        "rows": 7,
+        "columns": 5,
+        "letters_across": True,
+        "compartment_labels": {"A1": "Cupboard", "D1": "Drawer", "E7": "Pull-out bin"},
+    }
+    for room in ("Office", "Garage"):
+        parent = Inventory(manager.data).resolve(room)
+        await manager.edit(
+            "save", dict(fields, parent=parent), "panel", manager.data["revision"]
+        )
+    assert manager.data["revision"] == 3
+    assert len(manager.data["places"]) == 2 + 2 * 36
+    assert not manager.data["items"]
+    reply = await manager.command(
+        "Store resistors in Parts shelf drawer D1", "speaker", area_id="o"
+    )
+    assert "Office, Workshop rack, Drawer D1" in reply.text
+    before = deepcopy(manager.data)
+    inv = Inventory(before, "o")
+    unit = inv.resolve("Workshop rack")
+    assert inv.resolve("Parts shelf Pull-out bin E7") == inv.resolve("E7")
+    changes = dict(
+        kind="places",
+        identifier=unit,
+        compartment_labels={"D1": "Box", "A1": "", "E7": "  Cable   tray  "},
+    )
+    await manager.edit("set_types", changes, "panel", before["revision"])
+    assert manager.data["items"] == before["items"]
+    inv = Inventory(manager.store.data, "o")
+    assert "Box D1" in inv.find("resistors")
+    assert inv.resolve("Workshop rack Box D1") == inv.resolve("D1")
+    assert "compartment_label" not in inv.places[inv.resolve("A1")]
+    assert inv.say(inv.resolve("E7")).endswith("Cable tray E7")
+    garage = Inventory(manager.store.data, "g")
+    assert garage.say(garage.resolve("D1")).endswith("Drawer D1")
+    assert "Undone" in (await manager.command("Undo that", "panel")).text
+    assert manager.data["places"] == before["places"]
+    assert manager.data["items"] == before["items"]
+
+
+async def test_grid_type_validation_is_atomic(manager):
+    def grid(**changes):
+        return dict(
+            {"kind": "places", "name": "Tray", "columns": 2, "rows": 1}, **changes
+        )
+
+    for labels in ({"A1": "Box", "B1": "Off grid"}, {"A2": "x" * 61}):
+        with pytest.raises(Problem):
+            await manager.edit("save", grid(compartment_labels=labels), "panel", 0)
+    assert not manager.data["places"] and not manager.data["history"]
+    await manager.edit("save", grid(compartment_labels={"A2": "Box"}), "panel", 0)
+    before = deepcopy(manager.data)
+    unit = Inventory(manager.data).resolve("Tray")
+    for revision, labels in [(1, {"A2": "Drawer", "Z9": "Basket"}), (0, {"A2": ""})]:
+        with pytest.raises(Problem):
+            await manager.edit(
+                "set_types",
+                dict(kind="places", identifier=unit, compartment_labels=labels),
+                "panel",
+                revision,
+            )
+    assert manager.data == before
+    assert manager.store.data == before
+    assert "Undone" in (await manager.command("Undo that", "panel")).text
+    assert not manager.data["places"]
+
+
 async def test_undo_persistence_and_concurrency(say, manager):
     await asyncio.gather(
         say("Store hammer in shed"), say("Store drill in shed", "other")

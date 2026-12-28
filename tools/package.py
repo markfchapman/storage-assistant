@@ -14,6 +14,7 @@ SOURCE = (
     "README.md",
     "docs/compartments.png",
     "docs/inventory.png",
+    "docs/quick-setup.png",
     "hacs.json",
     "pyproject.toml",
     "requirements-test.txt",

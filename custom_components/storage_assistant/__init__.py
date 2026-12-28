@@ -102,6 +102,7 @@ _FIELDS = {
     vol.Optional("columns"): int,
     vol.Optional("letters_across"): bool,
     vol.Optional("compartment_label"): str,
+    vol.Optional("compartment_labels"): {str: str},
     vol.Optional("spots"): [
         {
             vol.Required("at"): str,
@@ -115,7 +116,9 @@ _FIELDS = {
 @websocket_api.websocket_command(
     {
         vol.Required("type"): DOMAIN + "/panel",
-        vol.Required("action"): vol.In(["list", "command", "delete", "save"]),
+        vol.Required("action"): vol.In(
+            ["list", "command", "delete", "save", "set_types"]
+        ),
         vol.Optional("text"): str,
         vol.Optional("fields"): _FIELDS,
         vol.Optional("revision", default=-1): int,
