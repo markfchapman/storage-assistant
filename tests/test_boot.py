@@ -5,8 +5,9 @@ from pathlib import Path
 from unittest.mock import AsyncMock
 
 import pytest
+from aiohttp.test_utils import make_mocked_request
 from homeassistant import bootstrap, loader
-from homeassistant.components import conversation, llm
+from homeassistant.components import conversation, frontend, llm
 from homeassistant.components.http import HomeAssistantHTTP
 from homeassistant.core import Context, HomeAssistant
 from homeassistant.helpers import area_registry as ar
@@ -63,6 +64,21 @@ async def test_config_flow_and_agent(tmp_path, monkeypatch):
         entry = created["result"]
         await hass.async_block_till_done()
         assert entry.state.value == "loaded", entry.reason
+
+        # A cold phone scan must reach HA's existing administrator-only panel.
+        assert hass.data[frontend.DATA_PANELS]["storage-assistant"].require_admin
+        room_id = next(iter(entry.runtime_data.data["places"]))
+        router = hass.http.app.router
+        target = await router.resolve(
+            make_mocked_request("GET", f"/storage-assistant/contents/{room_id}")
+        )
+        assert isinstance(target.route.resource, frontend.IndexView)
+        for name in ("panel.js", "labels.js", "uqr.js"):
+            asset = await router.resolve(
+                make_mocked_request("GET", f"/storage_assistant_assets/{name}")
+            )
+            assert asset.http_exception is None
+            assert not isinstance(asset.route.resource, frontend.IndexView)
 
         async def speak(text, session=None):
             return await conversation.async_converse(

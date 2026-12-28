@@ -4,7 +4,7 @@
 
 Remember where you put things with Home Assistant Assist. Say **“Store resistors in Parts Rack drawer D1”** and later **“Find resistors.”** A single household inventory holds locations, quantities, photos and recent changes on your Home Assistant server.
 
-**Version 0.6.0** · English · Home Assistant Core 2026.12 or newer · Tested with Core 2026.12.3
+**Version 0.7.0** · English · Home Assistant Core 2026.12 or newer · Tested with Core 2026.12.3
 
 ![Storage Assistant in dark mode showing rooms and storage locations](docs/inventory.png)
 
@@ -55,7 +55,7 @@ Say **“Storage Assistant status”** to check the connection and assigned room
 
 ## Manual installation
 
-Download the installation ZIP named `storage-assistant-0.6.0.zip` from the [release page](https://github.com/markfchapman/storage-assistant/releases/latest) and extract it into your Home Assistant configuration directory. Check that `/config/custom_components/storage_assistant/manifest.json` exists. Restart Home Assistant and follow the setup steps above. Back up your configuration before replacing an existing installation.
+Download the installation ZIP named `storage-assistant-0.7.0.zip` from the [release page](https://github.com/markfchapman/storage-assistant/releases/latest) and extract it into your Home Assistant configuration directory. Check that `/config/custom_components/storage_assistant/manifest.json` exists. Restart Home Assistant and follow the setup steps above. Back up your configuration before replacing an existing installation.
 
 ## Rooms and locations
 
@@ -102,6 +102,35 @@ A complete rectangle starting at A1 appears as a grid. Other locations appear in
 Room names and voice aliases come from Home Assistant. Storage Assistant links a matching top-level location by name, ignoring case, and keeps its contents, photos and local aliases. Renaming a room in Home Assistant updates the paths automatically. When you delete an area, a room with stored items, usual homes, child locations or local details stays under **Other locations**. Empty rooms disappear. Adding storage locations never changes your Home Assistant areas.
 
 The sidebar follows your active Home Assistant theme, including dark mode. You can switch themes without reloading the panel.
+
+## Printable labels
+
+Open **Storage Assistant → Locations**, open a unit and select **Print labels**. All of its immediate compartments are selected in their physical order. Tap individual addresses to toggle them, or use **Clear** to start a smaller batch. You can include a label for the unit itself. For a single replacement, open that compartment and choose **Print labels**.
+
+Choose A4 or US Letter and a label size. The preview shows the address, the compartment type if set, and an optional location path. Use the arrows to check longer names. The sheet has dashed cutting guides for plain paper or full-sheet adhesive stock.
+
+| Label size | A4 labels per sheet | US Letter labels per sheet |
+| --- | ---: | ---: |
+| Compact, 45 × 25 mm | 40 | 36 |
+| Standard, 60 × 30 mm | 24 | 24 |
+| Large, 90 × 40 mm | 12 | 12 |
+
+Select **Print / Save PDF** and use the browser's print dialog. Match the paper size, use **100%** scale and switch off headers and footers. If the Companion app has no print dialog, open Home Assistant in a desktop browser.
+
+![Print labels dialog for a five by seven rack using a sample Home Assistant address](docs/labels.png)
+
+### Scan a compartment
+
+Turn on **Include QR codes** if you want a phone scan to open current contents. Scan the preview before printing a whole sheet. Choose the destination that works with your phone.
+
+- **Phone browser** uses your current Home Assistant address by default. Enter an address your phone can reach, such as `http://homeassistant.local:8123` on your home network or your existing remote access address. Use just the server address and port. A browser code depends on that address staying usable.
+- **Home Assistant app** uses a [Companion app navigation link](https://companion.home-assistant.io/docs/integrations/url-handler/). This requires the app and a scanner that opens `homeassistant://` links. If your camera only recognises web links, choose **Phone browser**.
+
+Your phone must have access to the same Home Assistant instance and be signed in as an administrator. The browser generates the QR code locally. It contains the destination and the permanent location ID. Anyone who scans a web code can read the server address. The code contains no login token, item names, quantities or photos.
+
+The contents page includes nested locations. If you have several batches of one item, only the batches currently in the scanned location appear. Changing the contents, moving a unit or renaming it preserves the link. Deleting and recreating a compartment gives it a new ID, so print a new label for it.
+
+![Example phone scan showing only the stock in one drawer and its nested pouch](docs/label-scan.png)
 
 ## Talking to Storage Assistant
 
@@ -190,10 +219,12 @@ Photos are optional. The browser makes a small JPEG locally and the inventory st
 
 ## Development
 
-Use Python 3.14.2 or newer in the 3.14 series, with an isolated environment. Install `requirements-test.txt` and run `python -m pytest -q`, `ruff check custom_components tests` and `node --check custom_components/storage_assistant/panel.js`. The boot test uses a temporary Home Assistant configuration with the HTTP listener disabled. It covers the configuration flow, agent, inventory persistence, tool discovery and reload. The tests exercise transcribed sentences without a microphone, cloud API or speaker. Run `python tools/package.py` to create the local installation and source archives.
+Use Python 3.14.2 or newer in the 3.14 series, with an isolated environment. Install `requirements-test.txt` and run `python -m pytest -q`, `ruff check custom_components tests tools`, `node --check custom_components/storage_assistant/panel.js` and `node --test tests/test_labels.mjs` with Node.js 24. The boot test uses a temporary Home Assistant configuration with the HTTP listener disabled. It covers the configuration flow, agent, inventory persistence, tool discovery and reload. The tests exercise transcribed sentences without a microphone, cloud API or speaker. Run `python tools/package.py` to create the local installation and source archives.
 
 ## Licence
 
 Copyright © 2026 Mark Chapman.
 
 Storage Assistant is licensed under the [Apache License, Version 2.0](LICENSE). Marketplace and manual installations include a copy in `custom_components/storage_assistant/LICENSE`.
+
+The bundled [uqr 0.1.2](https://www.npmjs.com/package/uqr/v/0.1.2) QR encoder is distributed under the MIT licence. Its copyright and licence text are included in [uqr.js](custom_components/storage_assistant/uqr.js).

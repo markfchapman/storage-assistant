@@ -269,6 +269,13 @@ dialog:has(.type-edit){width:min(610px,95vw)}
   .brushes button{min-height:40px}
   #unit-single .art{display:none}
 }
+main.scanned{max-width:740px}
+main.scanned :is(.hero,nav,.bar,footer){display:none}
+.scan-title{padding:22px;background:var(--tint);overflow-wrap:anywhere}
+.scan-title>span{color:var(--accent-ink);font-weight:600}
+.scan-title h1{margin:5px 0 16px}
+.scan-title .row{gap:8px;flex-wrap:wrap}
+.scan-title button{font-size:14px}
 `;
 
 class StoragePanel extends HTMLElement {
@@ -324,7 +331,8 @@ class StoragePanel extends HTMLElement {
       const button=e.target.closest("button");
       if(!button)return;
       const {id,create,open,view,item}=button.dataset;
-      if(button.hasAttribute("data-types"))this.quickSetup(this.scope);
+      if(button.hasAttribute("data-labels"))this.printLabels();
+      else if(button.hasAttribute("data-types"))this.quickSetup(this.scope);
       else if(open!==undefined)this.changeTab("places",open);
       else if(view)this.changeTab("items",view);
       else if(item)this.editor("items",item);
@@ -343,7 +351,11 @@ class StoragePanel extends HTMLElement {
     if(this.dataset.mode!==mode)this.dataset.mode=mode;
     if(this.isConnected && !this.data)this.load();
   }
+  set route(value){
+    if(value?.path!=null)this.setTarget(value.path);
+  }
   connectedCallback(){
+    if(window.location.pathname.startsWith("/storage-assistant/"))this.setTarget(window.location.pathname);
     if(this.ha)this.load();
     this.poll=setInterval(()=>{if(!document.hidden && !this.$("dialog").open)this.load()},15000);
   }
@@ -382,6 +394,13 @@ class StoragePanel extends HTMLElement {
     finally{input.disabled=false;input.focus()}
   }
   changeTab(tab,scope=""){
+    if(this.scanId){
+      this.scanId="";
+      if(location.pathname.startsWith("/storage-assistant/contents/")){
+        history.replaceState(history.state,"","/storage-assistant");
+        window.dispatchEvent(new CustomEvent("location-changed",{detail:{replace:true}}));
+      }
+    }
     this.tab=tab;this.scope=scope;
     this.$("#q").value=this.query="";
     this.draw();
@@ -410,6 +429,8 @@ class StoragePanel extends HTMLElement {
     const m=Object.keys(places).length-rooms.length;
     const away=Object.values(items).filter(i=>i.spots.some(p=>p.at!==p.home)).length;
     this.paths=Object.keys(places).map(id=>[id,this.path(id)]).sort((a,b)=>a[1].localeCompare(b[1],undefined,{numeric:true}));
+    this.$("main").classList.toggle("scanned",!!this.scanId);
+    if(this.scanId)return this.drawScan();
     this.$("#counts").innerHTML=`<span>${n} item${n===1?"":"s"}</span>${rooms.length?`<span>${rooms.length} room${rooms.length===1?"":"s"}</span>`:""}<span>${m} location${m===1?"":"s"}</span><button id="away">${away} to put away</button>`;
     this.$("#away").onclick=()=>this.changeTab("items","away");
     this.root.querySelectorAll("[data-tab]").forEach(b=>{
@@ -458,6 +479,7 @@ class StoragePanel extends HTMLElement {
         `<strong aria-current="location">${esc(placeTitle(places[id]))}</strong>`:open(id,esc(placeTitle(places[id])),""))).join("");
       html=`<div class="branch"><div class="trail" aria-label="Location path">${open("","Home","")}${crumbs}</div>
         <button data-id="${esc(here)}">${glyph("pencil-outline")}Edit</button>
+        <button data-labels>${glyph("printer-outline")}Print labels</button>
         <button data-view="${esc(here)}">View all items</button>
         <button class="secondary" data-create="items">${glyph("plus")}Add item</button></div>`;
     }
@@ -568,6 +590,64 @@ class StoragePanel extends HTMLElement {
     }else if(this.scope==="away"&&!this.query)empty=`<h2>Everything is home</h2><p>No items need putting away.</p>`;
     this.$("#list").innerHTML=rows.length?head+rows.join(""):`<div class="empty">${this.thumbnail({},"archive-outline")}${empty}</div>`;
     this.$("#size").textContent=rows.length+" "+(rows.length===1?"entry":"entries");
+  }
+
+  setTarget(path){
+    // HA's panel route is relative. A fresh browser load can precede the route property.
+    const suffix=path.replace(/^\/storage-assistant(?=\/|$)/,"");
+    const target=/^\/contents(?:\/|$)/.test(suffix)
+      ? /^\/contents\/([0-9a-f]{32})\/?$/.exec(suffix)?.[1]||"missing" : "";
+    if(target===(this.scanId||""))return;
+    this.$("dialog").close();
+    this.scanId=target;
+    this.scope=target;
+    this.tab="items";
+    this.$("#q").value=this.query="";
+    this.scrollTop=0;
+    this.draw();
+  }
+
+  drawScan(){
+    const {places,items}=this.data,here=this.scanId,place=places[here];
+    if(!place){
+      this.$("#list").innerHTML=`<div class="empty">${this.thumbnail({},"archive-outline")}<h2>Location unavailable</h2>
+        <p>This label is invalid or the location has been removed.</p>
+        <button class="secondary" data-open="">Browse locations</button></div>`;
+      return;
+    }
+    const rows=[];
+    for(const [id,item] of Object.entries(items).sort((a,b)=>a[1].name.localeCompare(b[1].name))){
+      const spots=item.spots.filter(s=>this.contains(s.at,here));
+      if(!spots.length)continue;
+      const detail=spots.map(s=>[s.at!==here?this.path(s.at):"",s.qty===null?"":"× "+s.qty].filter(Boolean).join(" ")).join(" · ");
+      rows.push(`<button class="record place" data-item="${esc(id)}">
+        <span class="title">${this.thumbnail(item,"package-variant-closed")}${esc(item.name)}</span>
+        <span class="detail">${esc(detail)}</span>${glyph("chevron-right")}</button>`);
+    }
+    this.$("#list").innerHTML=`<section class="scan-title">
+      <span>${esc(this.path(place.parent)||"Home")}</span><h1>${esc(placeTitle(place))}</h1>
+      <div class="row"><button class="secondary" data-open="${esc(here)}">Open location</button>
+      <button class="primary" data-create="items">${glyph("plus")}Add item</button></div></section>
+      <div class="group">Contents · ${rows.length} item${rows.length===1?"":"s"}</div>
+      ${rows.join("")||'<div class="empty">Nothing stored here yet.</div>'}`;
+  }
+
+  async printLabels(){
+    const here=this.scope,{places}=this.data;
+    const ids=this.paths.map(([id])=>id).filter(id=>places[id].parent===here);
+    const layout=gridLayout(places,here,ids);
+    // Put the grid in physical row order, including when letters run downwards.
+    const ordered=new Set();
+    if(layout)for(let r=0;r<layout.rows;r++)for(let c=0;c<layout.columns;c++)
+      ordered.add(layout.cells.get(address(r,c,layout.across)));
+    for(const id of ids)ordered.add(id);
+    const describe=id=>({id,title:places[id].name,type:places[id].compartment_label||"",
+      parent:this.path(places[id].parent).replaceAll("  /  "," / ")});
+    try{
+      const {showLabels}=await import("/storage_assistant_assets/labels.js");
+      if(!this.isConnected||here!==this.scope||this.$("dialog").open)return;
+      showLabels(this.$("dialog"),describe(here),[...ordered].map(describe),layout?.columns,esc,glyph);
+    }catch(e){this.notify("Could not load label printing. Refresh the page and try again.")}
   }
 
   quickSetup(unit=""){

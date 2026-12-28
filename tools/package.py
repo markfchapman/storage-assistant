@@ -15,9 +15,12 @@ SOURCE = (
     "docs/compartments.png",
     "docs/inventory.png",
     "docs/quick-setup.png",
+    "docs/labels.png",
+    "docs/label-scan.png",
     "hacs.json",
     "pyproject.toml",
     "requirements-test.txt",
+    "tests/test_labels.mjs",
     "tools/package.py",
 )
 

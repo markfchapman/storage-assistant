@@ -17,14 +17,20 @@ from .const import DOMAIN, PANEL, TITLE, VERSION
 from .inventory import Problem
 from .manager import Manager
 
-MODULE = "/storage_assistant_assets/panel.js"
+ASSETS = "/storage_assistant_assets"
+MODULE = f"{ASSETS}/panel.js"
 PLATFORMS = [Platform.CONVERSATION]
 
 
 async def async_setup(hass, config):
     # Routes and WebSocket commands live for the lifetime of the integration.
     await hass.http.async_register_static_paths(
-        [StaticPathConfig(MODULE, str(Path(__file__).with_name("panel.js")), False)]
+        [
+            StaticPathConfig(
+                f"{ASSETS}/{name}", str(Path(__file__).with_name(name)), False
+            )
+            for name in ("panel.js", "labels.js", "uqr.js")
+        ]
     )
     websocket_api.async_register_command(hass, websocket)
     return True
