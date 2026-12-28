@@ -551,7 +551,7 @@ class Inventory:
             "total": len(units),
         }
 
-    def suggest_places(self, text):
+    def suggested_place_ids(self, text):
         """Suggest similar unit names, always requiring the exact requested cell."""
         target = key(address(text))
         code = ""
@@ -577,7 +577,10 @@ class Inventory:
             if code
             else units
         )
-        return sorted(self.say(pid) for pid in matches)[:4]
+        return list(matches)
+
+    def suggest_places(self, text):
+        return sorted(self.say(pid) for pid in self.suggested_place_ids(text))[:4]
 
     def item_id(self, text):
         target = item_key(name(text))

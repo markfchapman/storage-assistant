@@ -638,6 +638,75 @@ async def test_similar_items_require_a_choice_and_preserve_part_numbers(manager,
     assert "Hall" in (await say("Find Dremel")).text
 
 
+async def test_learned_aliases_survive_restart_and_apply_to_other_cells(manager, say):
+    await manager.sync_areas({"office": ("Office", [])})
+    await say("Create a grid called Kallax in Office five wide and seven deep")
+    await say("Store Dremmel in Kallax B2")
+    manager.options["allow_learn"] = True
+    before = deepcopy(manager.data)
+    question = await say("Store 2 temperature probes in Calax A one")
+    assert question.follow_up and "Kallax" in question.text and "Calax" in question.text
+    assert manager.data == before
+    assert await say("yes", "other") is None
+    reply = await say("Yes")
+    assert (
+        not reply.follow_up
+        and "Stored 2 temperature probes in Office, Kallax, A1" in reply.text
+    )
+    inv = Inventory(manager.data)
+    assert inv.places[inv.resolve("Kallax")]["aliases"] == ["Calax"]
+    assert inv.places.keys() == before["places"].keys()
+    assert (await say("Find Dremel")).follow_up
+    assert "B2" in (await say("yes")).text
+    restarted = Manager(manager.store, deepcopy(manager.store.data), manager.options)
+    moved = await restarted.command("Move Dremel to Calax D1", "office")
+    assert not moved.follow_up and "Office, Kallax, D1" in moved.text
+    assert Inventory(restarted.data).item("Dremmel")["aliases"] == ["Dremel"]
+    assert len(restarted.data["items"]) == 2
+    assert "Undone" in (await say("Undo that")).text
+    assert not Inventory(manager.data).item("Dremmel")["aliases"]
+
+
+async def test_local_correction_requires_next_reply_and_unchanged_inventory(
+    manager, say
+):
+    await say("Store Dremmel in workshop")
+    manager.options["allow_learn"] = True
+    before = deepcopy(manager.data)
+    for answer in ("no", "no thanks", "cancel", "find workshop"):
+        assert (await say("Find Dremel")).follow_up
+        await say(answer)
+        assert await say("yes") is None
+    await say("Find Dremel")
+    manager.sessions["kitchen"].expires = 0
+    assert await say("yes") is None
+    await manager.command("Find Dremel", "one", owner="first")
+    await manager.command("yes", "one", owner="other")
+    assert manager.data == before
+    await say("Find Dremel")
+    await say("Store keys in garage", "other")
+    assert "changed" in (await say("yes")).text
+    assert not Inventory(manager.data).item("Dremmel")["aliases"]
+
+
+async def test_one_correction_for_close_suggestion_no_learning_from_ambiguous_names(
+    manager, say
+):
+    await say("Create a 2 by 2 grid called Workbench")
+    await say("Store spade in Workbench A1")
+    await say("Store spare in Workbench A2")
+    manager.options["allow_learn"] = True
+    assert not (await say("Find space")).follow_up
+    assert await say("yes") is None
+    assert (await say("What's in Workbanch A1?")).follow_up
+    assert "spade" in (await say("yes")).text
+    assert not (await say("What's in Workbanch A2?")).follow_up
+    assert (await say("Find Workbench")).text.startswith("Workbench is at")
+    inv = Inventory(manager.data)
+    assert inv.places[inv.resolve("Workbench")]["aliases"] == ["Workbanch"]
+    assert all(not item["aliases"] for item in inv.items.values())
+
+
 async def test_add_grid_to_existing_cabinet(manager, say):
     await manager.sync_areas({"o": ("Office", [])})
     await say("Store keys in Kallax drawer A1 in Office")

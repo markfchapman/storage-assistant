@@ -4,7 +4,7 @@
 
 Remember where you put things with Home Assistant Assist. Say **“Store resistors in Parts Rack drawer D1”** and later **“Find resistors.”** A single household inventory holds locations, quantities, photos and recent changes on your Home Assistant server.
 
-**Version 0.9.1** · English · Home Assistant Core 2026.12 or newer · Tested with Core 2026.12.3
+**Version 0.10.0** · English · Home Assistant Core 2026.12 or newer · Tested with Core 2026.12.3
 
 ![Storage Assistant in dark mode showing rooms and storage locations](docs/inventory.png)
 
@@ -37,6 +37,7 @@ All permissions start off on a new installation. Upgrades keep the previous sear
 | Permission | What the selected agent can do |
 | --- | --- |
 | Search inventory | Find items and counts, check saved storage units and compartments including empty ones, see their contents and list things to put away. |
+| Learn confirmed aliases | Offer to remember another spelling of an existing item or storage location. AI agents also need **Search inventory**. This switch applies to the local agent and sidebar command box too. |
 | Add items | Record a new item or another batch with an optional initial count. If the item is already elsewhere, the agent receives a follow-up question. |
 | Create locations | Create storage locations and compartment grids, including missing locations during an add or move. Leave this off to restrict those operations to existing locations. |
 | Move items | Move a batch to a new home, take it somewhere temporarily or put it back. |
@@ -55,7 +56,7 @@ Say **“Storage Assistant status”** to check the connection and assigned room
 
 ## Manual installation
 
-Download the installation ZIP named `storage-assistant-0.9.1.zip` from the [release page](https://github.com/markfchapman/storage-assistant/releases/latest) and extract it into your Home Assistant configuration directory. Check that `/config/custom_components/storage_assistant/manifest.json` exists. Restart Home Assistant and follow the setup steps above. Back up your configuration before replacing an existing installation.
+Download the installation ZIP named `storage-assistant-0.10.0.zip` from the [release page](https://github.com/markfchapman/storage-assistant/releases/latest) and extract it into your Home Assistant configuration directory. Check that `/config/custom_components/storage_assistant/manifest.json` exists. Restart Home Assistant and follow the setup steps above. Back up your configuration before replacing an existing installation.
 
 ## Rooms and locations
 
@@ -96,6 +97,22 @@ Try **“Store the temperature probe in Parts Rack position A one”** and then 
 Storage Assistant recognises common variations such as doubled letters and a hard initial C or K in a unit name. It prefers exact names and aliases. If several units match, include the room. For other recurring transcriptions, open the unit in **Locations → Edit** and enter the spelling Assist heard under **Other names for voice searches**.
 
 **Find** also checks similar item spellings and reports the saved name with the location. A spelling suggestion alone cannot change an existing item, its count or its locations. Open the item in **Items** to add an alias if you want to use that spelling for changes.
+
+### Learn from voice corrections
+
+Open **Settings → Devices & services → Storage Assistant** and select the configuration cog. Enable **Learn confirmed aliases**. For ChatGPT, also enable **Search inventory** and start a fresh Assist conversation. You can leave **Create locations** off. Learning is off by default.
+
+For example, suppose Assist hears “Calax” when you say “Kallax”.
+
+1. Say **“Store the temperature probe in Calax A1.”**
+2. Storage Assistant asks whether you mean the Kallax in the Office and want to remember “Calax”.
+3. Say **“Yes.”** It saves “Calax” on the unit and finishes storing the probe in A1. The same alias works for other compartments, including **“What's in Calax B2?”**
+
+The same process works for items. If you saved **Dremmel**, confirming **“Find Dremel”** adds **Dremel** to that item. You can then use either spelling to find or move it. Names, counts, photos and printed labels are preserved.
+
+Only a single clear match is offered. Answer the specific question immediately, in the same conversation on the same device, within two minutes. **No**, a different request or an inventory edit cancels the offer. For AI conversations, the integration checks the transcribed words and the previous question. If the assistant changes the question or no transcript is available, you can still add an alias manually.
+
+Aliases are shared by the household. To review or remove one, open the item or choose **Locations → the unit → Edit**, change **Other names for voice searches** and save. Turning learning off stops new offers and keeps the names you already confirmed.
 
 ### More ways to set up compartments
 
@@ -182,7 +199,7 @@ If 13 cables are directly in the office and 7 are in a drawer, the room filter s
 
 ## Talking to Storage Assistant
 
-The local agent and sidebar support the full set of commands below. With an AI agent, the available commands depend on the enabled tools. Use the sidebar or local agent for tidying mode, aliases, undo and moving entire containers.
+The local agent and sidebar support the full set of commands below. With an AI agent, the available commands depend on the enabled tools. Use the sidebar or local agent for tidying mode, manual aliases, undo and moving entire containers.
 
 | Say | Result |
 | --- | --- |

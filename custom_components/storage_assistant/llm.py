@@ -8,7 +8,7 @@ from homeassistant.components.llm import LLMTools
 from homeassistant.core import callback
 from homeassistant.helpers.llm import LLM_API_ASSIST, Tool, ToolAnnotations, ToolResult
 
-from .ai_inventory import Turn, apply_change
+from .ai_inventory import Turn, apply_change, confirm_alias, lookup, offer_alias
 from .const import DOMAIN
 from .conversation import speaker_area
 from .inventory import Inventory, Problem, clean, key
@@ -40,7 +40,11 @@ def current_turn(hass):
         ),
         None,
     )
-    return Turn(chat.conversation_id, users[0].created, previous, users[0].content)
+    last = chat.content[chat.turn_start - 1] if chat.turn_start else None
+    answer = last.content if last and last.role == "assistant" else ""
+    return Turn(
+        chat.conversation_id, users[0].created, previous, users[0].content, answer or ""
+    )
 
 
 def validate_args(schema, raw):
@@ -96,6 +100,7 @@ class InventoryTool(Tool):
                     "set_quantity",
                     "locations",
                     "find",
+                    "confirm_alias",
                 )
                 else None
             )
@@ -107,25 +112,16 @@ class InventoryTool(Tool):
                             "This device has no assigned room. Ask for a location."
                         )
                     args[field] = area.name
-            if self.permission == "allow_lookup":
-                inv = Inventory(manager.data, area_id)
-                if self.action == "locations":
-                    return ToolResult(data=inv.location_info(args.get("location")))
-                if self.action == "find":
-                    result = inv.find(args["item"])
-                elif self.action == "contents":
-                    result = inv.contents(args["location"])
-                else:
-                    result = inv.away()
-                return ToolResult(data={"result": result})
-
             async with manager.lock:
                 # HA can cache tools across turns. Recheck the active entry at execution.
                 if hass.data.get(DOMAIN) is not manager or not allowed(
                     manager, llm_context, self.permission
                 ):
                     return denied
-                turn = current_turn(hass) if self.action == "delete" else None
+                learn = allowed(manager, llm_context, "allow_learn") and allowed(
+                    manager, llm_context, "allow_lookup"
+                )
+                turn = current_turn(hass) if learn or self.action == "delete" else None
                 owner = (
                     "ai",
                     llm_context.agent_id,
@@ -133,6 +129,21 @@ class InventoryTool(Tool):
                     llm_context.device_id,
                     turn.conversation if turn else None,
                 )
+                if self.action == "confirm_alias":
+                    if not learn:
+                        return denied
+                    return ToolResult(
+                        data=await confirm_alias(manager, owner, turn, area_id)
+                    )
+                inv = Inventory(manager.data, area_id)
+                if learn and (
+                    offer := offer_alias(
+                        manager, inv, owner, turn, area_id, self.action, args
+                    )
+                ):
+                    return ToolResult(data=offer)
+                if self.permission == "allow_lookup":
+                    return ToolResult(data=lookup(inv, self.action, args))
                 draft = deepcopy(manager.data)
                 inv = Inventory(draft, area_id)
                 reply = apply_change(manager, inv, self.action, args, owner, turn)
@@ -166,6 +177,14 @@ class InventoryTool(Tool):
 COUNT = vol.All(int, vol.Range(min=1, max=999999999))
 DIMENSION = vol.All(int, vol.Range(min=1, max=26))
 TOOLS = (
+    InventoryTool(
+        "confirm_alias",
+        "allow_learn",
+        "Answer a pending spelling correction",
+        "Only call after the user's next yes or no to the exact alias question. "
+        "Takes no arguments. Confirmation saves the alias and resumes the original request.",
+        {},
+    ),
     InventoryTool(
         "locations",
         "allow_lookup",
@@ -280,9 +299,18 @@ def async_get_tools(hass, llm_context, api_id):
         "saved names. Ask before using a suggested spelling for a change. "
         "Ask for the item and location when needed. Use plain names, e.g. 'Parts Rack D1' or "
         "'top drawer in the garage'. The speaker's room is used unless a room is specified. "
-        "If ask_user is true, no change was made. Ask that question ending with a question mark and wait "
+        "If ask_user is true, ask the returned question ending with a question mark and wait "
         "for the next user message. Never retry a different operation to bypass a permission or confirmation. "
         "Never report a change unless changed is true. If a tool is unavailable, explain which Storage Assistant "
         "permission is needed."
     )
+    if allowed(manager, llm_context, "allow_learn") and allowed(
+        manager, llm_context, "allow_lookup"
+    ):
+        prompt += (
+            " Pass names exactly as transcribed, without correcting their spelling. When confirm_alias is true, "
+            "say only the exact result verbatim and wait. On the next yes or no call storage_assistant__confirm_alias "
+            "with no arguments. It resumes the original request. Never repeat that operation. "
+            "Report an alias as saved only if alias_saved is true."
+        )
     return LLMTools(tools=tools, prompt=prompt)

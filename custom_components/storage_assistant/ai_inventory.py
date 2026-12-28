@@ -1,9 +1,12 @@
 """Operations for structured Assist tools. Never execute model-supplied commands."""
 
+import re
+from copy import deepcopy
 from dataclasses import dataclass
 from datetime import datetime
 from time import monotonic
 
+from .corrections import ALIAS_SECONDS, NO, YES, Correction, proposal
 from .inventory import Ambiguous, Inventory, Problem, key, name, spoken
 from .speech import Dialogue, Reply, Request, Session
 
@@ -18,6 +21,111 @@ class Turn:
     current: datetime
     previous: datetime | None
     text: str
+    previous_answer: str = ""
+
+
+@dataclass(frozen=True)
+class AliasOffer:
+    correction: Correction
+    question: str
+    action: str
+    args: dict
+    area_id: str | None
+    created: datetime
+    expires: float
+
+
+def offer_alias(manager, inv, owner, turn, area_id, action, args):
+    """Use the user's transcription as evidence, never a proposed AI alias."""
+    if not turn or action not in ("find", "contents", "locations", "store", "move"):
+        return None
+    correction = proposal(
+        inv,
+        action,
+        item=args.get("item", ""),
+        location=args.get("location", ""),
+        transcript=turn.text,
+    )
+    if not correction:
+        return None
+    now = monotonic()
+    for k, entry in list(manager.pending_aliases.items()):
+        if entry.expires <= now:
+            del manager.pending_aliases[k]
+    question = correction.question(
+        inv,
+        args.get("mode", action),
+        args.get("item", ""),
+        args.get("location", ""),
+        args.get("quantity"),
+    )
+    manager.pending_aliases[owner] = AliasOffer(
+        correction, question, action, args, area_id, turn.current, now + ALIAS_SECONDS
+    )
+    return {
+        "result": question,
+        "ask_user": True,
+        "confirm_alias": True,
+        "changed": False,
+    }
+
+
+def lookup(inv, action, args):
+    if action == "locations":
+        return inv.location_info(args.get("location"))
+    if action == "find":
+        return {"result": inv.find(args["item"])}
+    if action == "contents":
+        return {"result": inv.contents(args["location"])}
+    return {"result": inv.away()}
+
+
+def _words(text):
+    return re.findall(r"\w+", text.casefold())
+
+
+async def confirm_alias(manager, owner, turn, area_id):
+    """Consume one proposal, then save and resume only its original operation."""
+    if not turn:
+        raise Problem("Alias confirmation requires a live Assist conversation.")
+    offer = manager.pending_aliases.get(owner)
+    if not offer or offer.created == turn.current:
+        raise Problem("No earlier correction is waiting for confirmation.")
+    del manager.pending_aliases[owner]
+    if (
+        offer.created != turn.previous
+        or offer.expires <= monotonic()
+        or offer.area_id != area_id
+        or _words(offer.question) != _words(turn.previous_answer)
+    ):
+        raise Problem(
+            "That correction is no longer pending. Please repeat the request."
+        )
+    if key(turn.text) in NO:
+        return {"result": "Cancelled. Nothing changed.", "changed": False}
+    if key(turn.text) not in YES:
+        raise Problem("The correction was not confirmed. Nothing changed.")
+    permission = {"store": "allow_add", "move": "allow_move"}.get(offer.action)
+    if manager.options.get("allow_lookup") is not True or (
+        permission and manager.options.get(permission) is not True
+    ):
+        raise Problem("The original operation is no longer enabled.")
+    draft = deepcopy(manager.data)
+    inv = Inventory(draft, area_id)
+    note = offer.correction.save(inv)
+    if permission:
+        # Alias learning never grants location creation or another write tool.
+        if destination := offer.args.get("location"):
+            inv.lookup_place(destination)
+        reply = apply_change(manager, inv, offer.action, offer.args, owner, turn)
+        if inv.places.keys() != manager.data["places"].keys():
+            raise Problem("Choose an existing storage location.")
+        result = {"result": reply.text, "ask_user": reply.follow_up}
+    else:
+        result = lookup(inv, offer.action, offer.args)
+    result.update(result=note + " " + result["result"], changed=True, alias_saved=True)
+    await manager.commit(draft, result["result"], owner)
+    return result
 
 
 def set_quantity(inv: Inventory, args):

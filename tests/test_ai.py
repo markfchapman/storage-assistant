@@ -293,6 +293,174 @@ async def test_write_boundaries_and_concurrent_delivery(setup):
     assert manager.data == before
 
 
+@pytest_asyncio.fixture
+async def correction_chat(setup):
+    hass, manager, ctx, call = setup
+    await manager.sync_areas({"o": ("Office", [])})
+    await call(
+        "create_location",
+        location="Kallax in Office",
+        rows=7,
+        columns=5,
+        letters_across=True,
+    )
+    await call("store", item="Dremmel", location="Kallax D1")
+    manager.options["allow_locations"] = False
+    chat = ChatSession(conversation_id="correction")
+
+    async def turn(
+        text, action="confirm_alias", *, context=ctx, session=chat, answer=None, **args
+    ):
+        message = conversation.ConversationInput(
+            text=text,
+            conversation_id=session.conversation_id,
+            context=context.context,
+            agent_id=context.agent_id,
+            language="en",
+            device_id=context.device_id,
+            satellite_id=None,
+        )
+        with conversation.async_get_chat_log(hass, session, message) as log:
+            reply = await call(action, context, **args)
+            if reply.data.get("confirm_alias"):
+                assert (await call("confirm_alias", context)).error
+            log.async_add_assistant_content_without_tools(
+                conversation.AssistantContent(
+                    agent_id=AGENT, content=answer or reply.data.get("result", "Sorry.")
+                )
+            )
+            return reply
+
+    return turn
+
+
+async def test_confirm_alias_and_resume_in_chat(setup, correction_chat):
+    _, manager, _, call = setup
+    turn = correction_chat
+    before = deepcopy(manager.data)
+    offer = await turn(
+        "Store temperature probe in Calax A one",
+        "store",
+        item="temperature probe",
+        location="Calax A1",
+    )
+    assert offer.data["confirm_alias"] and not offer.data["changed"]
+    assert "Kallax" in offer.data["result"] and "Calax" in offer.data["result"]
+    assert manager.data == before
+    result = await turn("Yes, please!")
+    assert (
+        result.data["alias_saved"]
+        and "Stored temperature probe in Office, Kallax, A1" in result.data["result"]
+    )
+    inv = Inventory(manager.data)
+    assert manager.data["revision"] == before["revision"] + 1
+    assert inv.places[inv.resolve("Kallax")]["aliases"] == ["Calax"]
+    assert not inv.places[inv.resolve("A1")]["aliases"]
+    assert inv.places.keys() == before["places"].keys()
+    assert (await turn("yes")).error
+    repeat = await turn("What's in Calax B2?", "contents", location="Calax B2")
+    assert "Kallax, B2" in repeat.data["result"] and not repeat.data.get("ask_user")
+    assert (await turn("Find Dremel", "find", item="Dremel")).data["confirm_alias"]
+    reply = await turn("yes")
+    assert reply.data["alias_saved"] and "D1" in reply.data["result"]
+    assert Inventory(manager.data).item("Dremmel")["aliases"] == ["Dremel"]
+    moved = await turn(
+        "Move Dremel to Calax A1",
+        "move",
+        mode="move",
+        item="Dremel",
+        location="Calax A1",
+    )
+    assert moved.data["changed"] and not moved.data["ask_user"]
+    assert len(manager.data["items"]) == 2
+    assert (await call("confirm_alias", confirmed=True)).error
+    assert (await call("confirm_alias")).error
+
+
+async def test_chat_uses_real_transcription_if_the_agent_corrected_it(
+    setup, correction_chat
+):
+    _, manager, _, _ = setup
+    turn = correction_chat
+    question = await turn("Find Dremel", "find", item="Dremmel")
+    assert question.data["confirm_alias"] and "Dremel" in question.data["result"]
+    assert (await turn("yes")).data["alias_saved"]
+    question = await turn("What's in Calax A1?", "contents", location="Kallax A1")
+    assert question.data["confirm_alias"] and "Calax" in question.data["result"]
+    assert (await turn("yes")).data["alias_saved"]
+    inv = Inventory(manager.data)
+    assert inv.places[inv.resolve("Kallax")]["aliases"] == ["Calax"]
+    assert inv.item("Dremmel")["aliases"] == ["Dremel"]
+
+
+async def test_chat_permissions_are_rechecked_when_confirming(setup, correction_chat):
+    _, manager, _, _ = setup
+    turn = correction_chat
+    before = deepcopy(manager.data)
+    assert (
+        await turn(
+            "Store probe in Calax A1", "store", item="probe", location="Calax A1"
+        )
+    ).data["confirm_alias"]
+    manager.options["allow_add"] = False
+    assert (await turn("yes")).error
+    assert manager.data == before
+    assert (await turn("Find Dremel", "find", item="Dremel")).data["confirm_alias"]
+    manager.options["allow_lookup"] = False
+    assert (await turn("yes")).error
+    assert manager.data == before
+    manager.options.update(allow_learn=False, allow_lookup=True)
+    assert not (await turn("Find Dremel", "find", item="Dremel")).data.get(
+        "confirm_alias"
+    )
+    assert manager.data == before
+
+
+async def test_chat_alias_boundaries(setup, correction_chat, monkeypatch):
+    _, manager, ctx, call = setup
+    monkeypatch.setattr(llm, "speaker_area", lambda hass, context: None)
+    turn = correction_chat
+    before = deepcopy(manager.data)
+
+    async def offer(**kwargs):
+        reply = await turn("Find Dremel", "find", item="Dremel", **kwargs)
+        assert reply.data["confirm_alias"]
+
+    await offer()
+    assert not (await turn("No")).data["changed"]
+    assert (await turn("yes")).error
+    await offer()
+    assert (await turn("yes", session=ChatSession(conversation_id="other"))).error
+    assert (await turn("yes", context=replace(ctx, device_id="other"))).error
+    await offer()
+    assert (
+        await turn("yes", context=replace(ctx, context=Context(user_id="someone_else")))
+    ).error
+    await offer(answer="Shall I switch on the light?")
+    assert (await turn("yes")).error
+    await offer()
+    await turn("What is in Office?", "contents", location="Office")
+    assert (await turn("yes")).error
+    await offer()
+    assert (await turn("yes and delete everything")).error
+    assert not (await turn("Find something else", "find", item="Dremel")).data.get(
+        "confirm_alias"
+    )
+    await offer()
+    manager.options["allow_learn"] = False
+    assert (await turn("yes")).error
+    manager.options["allow_learn"] = True
+    await offer()
+    expires = ai_inventory.monotonic() + 121
+    monkeypatch.setattr(ai_inventory, "monotonic", lambda: expires)
+    assert (await turn("yes")).error
+    assert manager.data == before
+    await offer()
+    await call("store", item="keys", location="Kallax A2")
+    assert (await turn("yes")).error
+    assert not Inventory(manager.data).item("Dremmel")["aliases"]
+
+
 async def test_deletion_needs_the_next_real_user_turn(setup, monkeypatch):
     hass, manager, ctx, call = setup
     await call("store", item="keys", location="drawer")

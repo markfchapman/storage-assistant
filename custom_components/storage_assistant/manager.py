@@ -5,6 +5,7 @@ import time
 from copy import deepcopy
 from datetime import UTC, datetime
 
+from .corrections import ALIAS_SECONDS
 from .inventory import Inventory, Problem, blank, cell_label, key, new_id
 from .speech import Dialogue, Reply, Session
 
@@ -49,6 +50,7 @@ class Manager:
         self.lock = asyncio.Lock()
         self.sessions = {}
         self.pending_deletes = {}
+        self.pending_aliases = {}
         self.undo = None
 
     async def sync_areas(self, areas):
@@ -62,6 +64,7 @@ class Manager:
             await self.store.async_save(draft)
             self.data = draft
             self.pending_deletes.clear()
+            self.pending_aliases.clear()
             # Never restore removed or renamed rooms from an old snapshot.
             self.undo = None
 
@@ -73,6 +76,7 @@ class Manager:
         self.undo = (owner, self.data, time.monotonic() + SESSION_SECONDS)
         self.data = new
         self.pending_deletes.clear()
+        self.pending_aliases.clear()
 
     async def command(self, raw, session_id, owner=None, area=None, area_id=None):
         owner = owner or session_id
@@ -82,6 +86,11 @@ class Manager:
                 sid: s for sid, s in self.sessions.items() if s.expires > now
             }
             s = deepcopy(self.sessions.get(session_id, Session()))
+            # A correction belongs only to the immediate next utterance.
+            if s.correction:
+                self.sessions.pop(session_id, None)
+                if s.correction_context != (owner, area_id):
+                    return Reply("No correction is pending here.")
             if key(raw) in (
                 "undo that",
                 "undo last storage change",
@@ -107,7 +116,12 @@ class Manager:
             if s.revision != self.data["revision"]:
                 s.last_at = ""
             draft = deepcopy(self.data)
-            dialogue = Dialogue(Inventory(draft, area_id), s, area)
+            dialogue = Dialogue(
+                Inventory(draft, area_id),
+                s,
+                area,
+                learn=self.options.get("allow_learn") is True,
+            )
             try:
                 reply = dialogue.turn(raw)
             except Problem as err:
@@ -122,7 +136,8 @@ class Manager:
             if dialogue.changes:
                 await self.commit(draft, " ".join(dialogue.changes), owner)
             s.revision = self.data["revision"]
-            s.expires = now + SESSION_SECONDS
+            s.correction_context = (owner, area_id) if s.correction else None
+            s.expires = now + (ALIAS_SECONDS if s.correction else SESSION_SECONDS)
             if s.pending or s.tidy or s.last_item:
                 self.sessions[session_id] = s
             else:

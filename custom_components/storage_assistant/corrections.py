@@ -1,0 +1,148 @@
+"""Propose a single spoken alias for an existing inventory record."""
+
+import re
+from dataclasses import dataclass
+
+from .inventory import (
+    Ambiguous,
+    Inventory,
+    Problem,
+    address,
+    cell_label,
+    close_spelling,
+    key,
+    name,
+    spoken_key,
+)
+
+ALIAS_SECONDS = 120
+YES = {
+    "yes",
+    "yes please",
+    "yes, please",
+    "yeah",
+    "yep",
+    "correct",
+    "that's right",
+    "yes remember it",
+}
+NO = {"no", "no thanks", "no, thanks", "cancel", "stop", "never mind"}
+
+
+@dataclass(frozen=True)
+class Correction:
+    kind: str
+    identifier: str
+    alias: str
+
+    def title(self, inv):
+        if self.kind == "items":
+            return inv.items[self.identifier]["name"]
+        return inv.say(self.identifier)
+
+    def question(self, inv, action, item="", destination="", quantity=None):
+        title = self.title(inv)
+        operation = ""
+        if action in ("store", "add", "move", "take", "return"):
+            verb = {"add": "store", "take": "temporarily move"}.get(action, action)
+            where = ""
+            if destination:
+                word = "in" if verb == "store" else "to"
+                where = f" {word} {destination}"
+            count = f"{quantity} " if quantity else ""
+            operation = f"I'll {verb} {count}{title if self.kind == 'items' else item}{where} if you confirm. "
+        return f'{operation}Did you mean {title} and should I remember "{self.alias}" as another name for it?'
+
+    def save(self, inv):
+        record = inv.data[self.kind][self.identifier]
+        if key(self.alias) in inv.labels(record):
+            raise Problem("That name is already saved.")
+        inv.edit(
+            self.kind,
+            self.identifier,
+            record["name"],
+            [*record["aliases"], self.alias],
+            record.get("parent"),
+        )
+        return f'I saved "{self.alias}" as another name for {self.title(inv)}.'
+
+
+def _heard(phrase, transcript):
+    return bool(
+        re.search(r"(?<!\w)" + re.escape(key(phrase)) + r"(?!\w)", key(transcript))
+    )
+
+
+def _spelling(text, record, *, unit=False):
+    """Extract a single candidate, never an entire sentence or a grid path."""
+    parts = re.findall(r"[\w'-]+", text)
+    candidates = set()
+    for label in Inventory.labels(record):
+        if unit:
+            label = label.removesuffix(" unit")
+        size = len(label.split())
+        for i in range(len(parts) - size + 1):
+            phrase = " ".join(parts[i : i + size])
+            if key(phrase) == label:
+                return None
+            left, right = spoken_key(key(phrase)), spoken_key(label)
+            if left == right or close_spelling(left, right):
+                candidates.add(phrase)
+    return candidates.pop() if len(candidates) == 1 else None
+
+
+def proposal(inv, action, *, item="", location="", transcript):
+    """Only offer unique matches and spellings present in the user's own words."""
+    iid = inv.item_id(item) if item else None
+    # The AI may have normalised a spelling before calling the tool. In that
+    # case only consider a variant of that same record in the actual transcript.
+    spelling = item
+    if iid and not _heard(item, transcript):
+        spelling = _spelling(transcript, inv.items[iid])
+    if spelling and not inv.item_id(spelling) and _heard(name(spelling), transcript):
+        matches = inv.similar_items(spelling)
+        if len(matches) == 1:
+            if iid and inv.items[iid] is not matches[0]:
+                return None
+            match_id = next(
+                k for k, record in inv.items.items() if record is matches[0]
+            )
+            return Correction("items", match_id, name(spelling))
+        if matches:
+            return None
+    if action == "find" and not iid:
+        location = item
+    if not location:
+        return None
+    try:
+        pid = inv.lookup_place(location)
+    except Ambiguous:
+        return None
+    except Problem:
+        suggestions = inv.suggested_place_ids(location)
+        if len(suggestions) != 1:
+            return None
+        pid = suggestions[0]
+    if cell_label(key(inv.places[pid]["name"])):
+        pid = inv.places[pid]["parent"]
+    if not pid:
+        return None
+    place = inv.places[pid]
+    if place.get("area_id") or place.get("catch_all"):
+        return None
+    alias = _spelling(address(location), place, unit=True)
+    if (
+        not alias
+        and _heard(place["name"], location)
+        and not _heard(place["name"], transcript)
+    ):
+        alias = _spelling(transcript, place, unit=True)
+        if alias:
+            try:
+                if inv.lookup_place(alias) != pid:
+                    return None
+            except Problem:
+                return None
+    if alias and _heard(alias, transcript) and key(alias) not in inv.labels(place):
+        return Correction("places", pid, alias)
+    return None

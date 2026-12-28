@@ -3,6 +3,7 @@
 import re
 from dataclasses import dataclass, field
 
+from .corrections import NO, YES, Correction, proposal
 from .inventory import (
     NUMBERS,
     Ambiguous,
@@ -30,6 +31,8 @@ class Request:
 @dataclass
 class Session:
     pending: Request | None = None
+    correction: Correction | None = None
+    correction_context: tuple | None = None
     question: str = ""
     queue: list[Request] = field(default_factory=list)
     tidy: bool = False
@@ -129,7 +132,8 @@ def split_source(raw):
 
 
 class Dialogue:
-    def __init__(self, inv: Inventory, session: Session, area=None):
+    def __init__(self, inv: Inventory, session: Session, area=None, *, learn=False):
+        self.learn = learn
         self.area = area
         self.inv = inv
         self.s = session
@@ -148,6 +152,20 @@ class Dialogue:
     def turn(self, raw):
         s = self.s
         text = command_text(raw)
+        if s.correction:
+            correction, request = s.correction, s.pending
+            s.correction = s.pending = None
+            s.question = ""
+            if key(raw) in NO or not self.learn:
+                return Reply("Cancelled. Nothing changed.")
+            if key(raw) in YES:
+                saved = correction.save(self.inv)
+                self.changes.append(saved)
+                if request.destination:
+                    self.inv.lookup_place(request.destination)
+                result = self.run(request, confirmed=True)
+                result.text = saved + " " + result.text
+                return result
         if not text or len(text) > 500:
             raise Problem("Please use a shorter storage command.")
         if match(r"(?:check )?storage assistant (?:status|voice setup)", text):
@@ -294,14 +312,12 @@ class Dialogue:
             r"(?:what(?:'s| is| do i have) (?:stored )?(?:in|inside|on)|list (?:the )?(?:contents of|items in)) (.+)",
             text,
         ):
-            return self.respond(self.inv.contents(m[1]))
+            return self.run(Request("contents", "", destination=m[1]))
         if m := match(
             r"(?:find|locate|where (?:are|is|did i (?:put|leave|store)|can i find|have i put)|where's|do i have(?: any)?) (.+)",
             text,
         ):
-            answer = self.respond(self.inv.find(m[1]))
-            answer.unknown_item = answer.text.startswith("I don't have a record of ")
-            return answer
+            return self.run(Request("find", m[1]))
         if m := match(r"how many (.+?) (?:do i have|are there)(?: in (.+))?", text):
             item = self.inv.item(m[1], lookup=True)
             ids = (
@@ -525,7 +541,40 @@ class Dialogue:
         s.question = ""
         return self.run(r)
 
-    def run(self, request):
+    def run(self, request, *, confirmed=False):
+        if (
+            self.learn
+            and not confirmed
+            and not self.s.tidy
+            and request.action
+            in ("store", "add", "move", "take", "return", "find", "contents")
+        ):
+            correction = proposal(
+                self.inv,
+                request.action,
+                item=request.item,
+                location=request.destination,
+                transcript=f"{request.item} {request.destination}",
+            )
+            if correction:
+                self.s.correction = correction
+                return self.ask(
+                    request,
+                    "alias",
+                    correction.question(
+                        self.inv,
+                        request.action,
+                        request.item,
+                        request.destination,
+                        request.qty,
+                    ),
+                )
+        if request.action == "contents":
+            return self.respond(self.inv.contents(request.destination))
+        if request.action == "find":
+            answer = self.respond(self.inv.find(request.item))
+            answer.unknown_item = answer.text.startswith("I don't have a record of ")
+            return answer
         messages = []
         while True:
             response = self.apply(request)
@@ -555,7 +604,11 @@ class Dialogue:
                 return self.ask(r, "destination", f"Where should I put {r.item}?")
             if r.destination:
                 try:
-                    pid = inv.resolve(r.destination)
+                    pid = (
+                        inv.lookup_place(r.destination)
+                        if self.learn
+                        else inv.resolve(r.destination)
+                    )
                 except Ambiguous as err:
                     return self.ask(r, "destination", str(err))
                 except Problem:
