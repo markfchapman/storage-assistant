@@ -56,6 +56,16 @@ Assign a speaker to its Home Assistant area to leave the room out of commands. Y
 
 Use **move** for a permanent change. With the local agent or sidebar, try **“Start tidying in Parts Rack D1”** to list several items in one go. See the [voice commands and examples](https://github.com/markfchapman/storage-assistant/blob/main/docs/guide.md#talking-to-storage-assistant).
 
+## Track consumables
+
+Open **Items**, choose **AA batteries** and set **Item type → Consumable**. Enter a count for each location and set **Low stock at**, for example 4. With ChatGPT, enable **Change quantities** in Storage Assistant's settings and start a new conversation.
+
+- “I used two AA batteries.” Subtracts two and tells you how many remain.
+- “I bought eight more AA batteries.” Adds eight to the existing count. If you keep them in several places, specify the drawer or wait for the question.
+- “What am I running low on?” Checks totals across all locations, including items at zero.
+
+**Shopping List** and **Home Assistant notifications** are optional for each item. Both start off. The [consumables guide](https://github.com/markfchapman/storage-assistant/blob/main/docs/guide.md#consumables-and-low-stock) explains units, alerts and the low-stock sensor.
+
 ## Review and correct aliases
 
 If your speaker hears “Calax” for “Kallax”, open **Aliases → Add alias**, select the unit and enter `Calax, Kalax, Hobby rack`. Those names work across its compartments. You can also enable **Learn confirmed aliases** to save a spelling after a spoken confirmation. Review, edit or remove individual aliases for items and locations in the same tab.

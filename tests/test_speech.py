@@ -1129,3 +1129,123 @@ async def test_routing_diagnostic_and_here(manager):
     assert (await speak("spare badges")).follow_up
     assert "Office" in (await speak("here")).text
     assert "Office" in (await speak("Find spare badges")).text
+
+
+async def test_consumable_editor_and_voice_cycle(manager, say):
+    await say("Store 5 AA batteries in Office drawer")
+    inv = Inventory(manager.data)
+    iid = inv.item_id("AA batteries")
+    spot = inv.items[iid]["spots"][0]
+    fields = dict(
+        kind="items",
+        identifier=iid,
+        name="AA batteries",
+        aliases=["penlights"],
+        consumable=True,
+        minimum=2,
+        spots=[spot],
+    )
+    await manager.edit("save", fields, "admin", manager.data["revision"])
+    original = deepcopy(manager.data["items"])
+    assert not original[iid]["shopping"] and not original[iid]["notify"]
+    assert "Stock is low" in (await say("I've used three penlights")).text
+    assert "2 AA batteries" in (await say("What am I running low on?")).text
+    assert "Out of stock" in (await say("I used another two")).text
+    empty = deepcopy(manager.data)
+    assert "Only 0" in (await say("I used one AA battery")).text
+    assert manager.data == empty
+    assert empty["items"][iid]["spots"][0]["qty"] == 0
+    assert not Inventory(empty).label_contents(spot["at"])["items"]
+    assert "AA batteries" not in (await say("What's in Office drawer?")).text
+    assert "out of AA batteries" in (await say("Find penlights")).text
+    assert "12 left" in (await say("I bought another twelve")).text
+    assert (
+        "12 AA batteries" in (await say("How many AA batteries do I have left?")).text
+    )
+    assert "No tracked items" in (await say("What's running low?")).text
+    assert (await say("Undo that")).text == "Undone."
+    assert manager.data["items"] == empty["items"]
+    assert (await say("I've bought more AA batteries")).follow_up
+    assert (await say("five")).text.startswith("Added 5")
+    assert manager.data["items"] == original
+    assert manager.store.data == manager.data
+    await say("I used a penlight")
+    assert "4 AA batteries" in (await say("Find penlights")).text
+
+
+async def test_consumable_multiple_sources_totals_and_units(manager, say):
+    await say("Store 2 coffee pods in Kitchen as a consumable")
+    await say("Also store 5 coffee pods in Office")
+    iid = Inventory(manager.data).item_id("coffee pods")
+    item = manager.data["items"][iid]
+    await manager.edit(
+        "save",
+        dict(
+            kind="items",
+            identifier=iid,
+            name="coffee pods",
+            minimum=3,
+            unit="packs",
+            spots=item["spots"],
+        ),
+        "admin",
+        manager.data["revision"],
+    )
+    assert (await say("I used 2 packs of coffee pods")).follow_up
+    assert "5 in total" in (await say("From Kitchen")).text
+    assert "No tracked items" in (await say("What's low?")).text
+    assert "3 in total" in (await say("I used 2 coffee pods from Office")).text
+    assert "3 packs of coffee pods" in (await say("What are we low on?")).text
+    before = deepcopy(manager.data)
+    assert (await say("I bought 12 more coffee pods")).follow_up
+    assert (await say("Loft")).follow_up
+    assert manager.data == before
+    assert "15 in total" in (await say("In Kitchen")).text
+    assert (
+        "16 in total" in (await say("I bought a pack of coffee pods for Kitchen")).text
+    )
+    assert "No tracked items" in (await say("List low stock")).text
+    assert "16 packs of coffee pods" in (await say("Find coffee pods")).text
+    assert "item name" in (await say("I bought another 2", "other")).text
+
+
+async def test_consumable_validation_and_save_boundaries(manager, say):
+    await say("Store glue in Garage")
+    pid = next(iter(manager.data["places"]))
+    before = deepcopy(manager.data)
+    fields = dict(
+        kind="items",
+        name="Paint",
+        consumable=True,
+        minimum=0,
+        spots=[{"at": pid, "home": pid, "qty": 0}],
+    )
+    for extra in (
+        {"minimum": -1},
+        {"minimum": True},
+        {"minimum": 1000000000},
+        {"unit": "x" * 31},
+        {"consumable": False},
+        *(
+            {"spots": [{"at": pid, "home": pid, "qty": q}]}
+            for q in (-1, None, False, 1.5, 1000000000)
+        ),
+    ):
+        with pytest.raises(Problem):
+            await manager.edit("save", {**fields, **extra}, "admin", before["revision"])
+        assert manager.data == before
+    await manager.edit("save", fields, "admin", before["revision"])
+    assert "0 Paint" in (await say("List low stock")).text
+    assert "Consumable" in (await say("I bought 2 glue")).text
+    published = []
+    manager.listeners.add(lambda *args: published.append(args))
+
+    async def fail_save(data):
+        raise OSError("disk full")
+
+    manager.store.async_save = fail_save
+    with pytest.raises(OSError):
+        await say("I bought two Paint")
+    assert (
+        not published and Inventory(manager.data).item("Paint")["spots"][0]["qty"] == 0
+    )

@@ -71,6 +71,8 @@ def offer_alias(manager, inv, owner, turn, area_id, action, args):
 
 
 def lookup(inv, action, args):
+    if action == "low_stock":
+        return {"result": inv.low_stock()}
     if action == "locations":
         return inv.location_info(args.get("location"))
     if action == "find":
@@ -130,10 +132,7 @@ async def confirm_alias(manager, owner, turn, area_id):
 
 def set_quantity(inv: Inventory, args):
     item = inv.item(args["item"])
-    spots = item["spots"]
-    if location := args.get("location"):
-        ids = inv.descendants(inv.lookup_place(location))
-        spots = [s for s in spots if s["at"] in ids]
+    spots = inv.current_spots(item, args.get("location"))
     if len(spots) != 1:
         raise Problem("Please specify one current location for this count.")
     spot = spots[0]
@@ -209,6 +208,19 @@ def apply_change(manager, inv, action, args, owner, turn):
             name(args["item"]),
             destination=args["location"],
             qty=args.get("quantity"),
+            consumable=args.get("consumable", False),
+        )
+    elif action == "adjust_stock":
+        item = inv.item(args["item"])
+        if not item.get("consumable"):
+            raise Problem(
+                "Set the item type to Consumable and enter a starting count in Storage Assistant first."
+            )
+        request = Request(
+            args["operation"],
+            item["name"],
+            source=args.get("location", ""),
+            qty=args["quantity"],
         )
     elif action == "move":
         mode = args["mode"]

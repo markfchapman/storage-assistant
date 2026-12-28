@@ -27,12 +27,12 @@ All optional permissions are off on a new installation. Everyone using the selec
 
 | Permission | What the selected agent can do |
 | --- | --- |
-| Search inventory | Find items and counts, check saved storage units and compartments including empty ones, see their contents and list things to put away. |
+| Search inventory | Find items and counts, check saved storage units and compartments including empty ones, see their contents, check low stock and list things to put away. |
 | Learn confirmed aliases | Offer to remember another spelling of an existing item or storage location. AI agents also need **Search inventory**. This switch applies to the local agent and sidebar command box too. |
 | Add items | Record a new item or another batch with an optional initial count. If the item is already elsewhere, the agent receives a follow-up question. |
 | Create locations | Create storage locations and compartment grids, including missing locations during an add or move. Leave this off to restrict those operations to existing locations. |
 | Move items | Move a batch to a new home, take it somewhere temporarily or put it back. |
-| Change quantities | Set a positive count for an existing batch. Specify which location if there are several. |
+| Change quantities | Set a positive count for an existing batch. Report amounts used or bought for consumables, including using the last one. This can trigger the item's optional alerts. |
 | Delete items with confirmation | Delete an entire item from every location after a separate confirmation. |
 
 For deletion, say the requested phrase, for example **“Confirm delete resistors”**, as the very next message in the same conversation on the same device within two minutes. A simple “yes” cannot delete anything. An intervening inventory change cancels the request.
@@ -54,8 +54,9 @@ The local agent and sidebar support the full set of commands below. With an AI a
 | “Where did I put the meter?” | Reads the recorded location. |
 | “What's in the garage?” | Includes items inside containers in the garage. |
 | “Move the red toolbox to the shed.” | Moves the container with all its contents. |
-| “Store twelve AA batteries in the kitchen drawer.” | Records an optional count. |
+| “Store twelve AA batteries in the kitchen drawer as a consumable.” | Starts tracking a supply. |
 | “I used four AA batteries from the kitchen drawer.” | Reduces the recorded count to eight. |
+| “I bought another eight AA batteries.” | Adds eight, bringing the count to sixteen. |
 | “How many AA batteries do I have?” | Totals the known counts and mentions uncounted stock. |
 | “No, I said B four.” | Corrects a recent single location in the same conversation. |
 | “Undo that.” | Reverses the latest change from this speaker or session, within four minutes. |
@@ -67,7 +68,7 @@ Use **in** between the item and the location when possible. It helps separate un
 When you say **“Store resistors in drawer D2”** and some are already in D1, Assist asks **“Move or add another location?”**
 
 - **Move** changes that batch’s usual home and current location together. If there are several batches, give the source when asked.
-- **Add** keeps the original batch and records another. A quantity is optional for each batch.
+- **Add** keeps the original batch and records another. A quantity is optional for reusable items. Consumables need a count at every location.
 - **Cancel** leaves the pending change unapplied. Repeating the same location never duplicates a batch.
 
 You can also say “Also store resistors in D2”, “Move resistors from D1 to D3”, “Move all resistors to the workshop” or “Remove resistors from D1”. Moving all combines known counts and refuses to combine counted and uncounted stock. To correct an existing quantity, edit it in the sidebar.
@@ -109,6 +110,46 @@ Try the following exchange on a speaker that supports continued conversations.
 Or start directly with **“Start tidying in Parts Rack drawer D1.”** Use commas or “and” to separate items in this mode. An existing item can pause the list for a move-or-add decision. After your answer the list continues. Finish or cancel before switching to other requests. Each accepted turn is saved immediately. Cancelling discards only pending work.
 
 Follow-ups use the same Assist conversation and device. They expire after four minutes of inactivity or a restart. If a speaker starts a new conversation instead, use an explicit single sentence such as “Also store resistors in D2”. The sidebar also supports follow-ups.
+
+## Consumables and low stock
+
+Existing items start as **Reusable**. Keep this setting for tools, keys and other things you move around. Choose **Consumable** for supplies such as batteries, coffee pods or printer paper. This keeps the item, photo, aliases and storage locations even when you use the last one.
+
+1. In **Storage Assistant → Items**, open the supply or select **Add item**. Choose **Consumable** under **Item type**.
+2. Enter a whole count at each location. Zero is valid for empty stock. Use **−** and **+** for small adjustments and press **Save item** to apply them.
+3. Optionally enter a unit such as *packs*, *metres* or *litres*. Count in that same unit everywhere. If you count paper in packs, buying two packs adds two. Changing the label does not convert counts.
+4. Set **Low stock at** to the total you want to be warned about. At 4, two in the kitchen and two in the office count as low. The default of 0 flags empty stock only.
+5. Choose any alerts and save. Select **Low stock** on the inventory page to see everything at or below its threshold.
+
+![Editing AA batteries with 12 in the kitchen drawer, a threshold of 4 and Shopping List enabled](consumables.png)
+
+### Report use and purchases to ChatGPT
+
+Keep **OpenAI Conversation** as your main assistant. Follow [the Assist setup](#keep-chatgpt-as-the-main-assistant), turn on **Change quantities** and **Search inventory** for the selected agent, save and start a new conversation. **Add items** lets you start a new supply by voice. You can leave **Create locations** and **Delete items** off. Manage the alert switches and thresholds in the sidebar.
+
+| Try saying | What to expect |
+| --- | --- |
+| “Store 12 AA batteries in Parts Rack A1 as a consumable.” | Creates a new supply with 12. For an existing item, change its type in the sidebar first. |
+| “I used two AA batteries.” | Subtracts two and reports 10 remaining. |
+| “I bought six more AA batteries.” | Adds six to the existing 10. |
+| “How many AA batteries do I have left?” | Reports the household total. |
+| “I used three AA batteries from Parts Rack A1.” | Chooses that batch if you store batteries in several places. |
+| “What am I running low on?” | Reads up to ten low items and their counts. Use the filter for the full list. |
+
+If you leave out the amount, the assistant can ask how many. Specify a current location if there are several. A purchase increases an existing batch. To put a new batch elsewhere, say **“Also store six AA batteries in the hall cupboard.”** Using more than the recorded count leaves the inventory unchanged. To correct a count, edit it in **Items** or tell ChatGPT the new positive total for that location.
+
+At zero the supply stays in **Items** and **Low stock**. Empty batches disappear from compartment contents and QR scans. You can restock without re-entering the name or location.
+
+### Optional alerts
+
+Both switches start off for each supply. They work independently. Enabling a switch while the item is already low triggers it when you save.
+
+- **Show a Home Assistant notification** creates one persistent notification for the item. The count updates while stock is low. Restocking above the threshold dismisses it.
+- **Add to Shopping List when low** uses Home Assistant's built-in [Shopping list](https://www.home-assistant.io/integrations/shopping_list/). If the switch is unavailable, set up that integration and refresh the inventory. Only the saved item name goes on the list. Storage Assistant skips an existing open entry with the same name. Tick it off yourself after shopping. An item can be added again after its total rises above the threshold and then falls back to it.
+
+Stock tracking works with both switches off. An unavailable shopping list cannot prevent a count from being saved. A missed addition is not queued. Restocking or undoing an inventory change leaves existing shopping entries alone. People who can see the list or notifications can see the item names you opted to share.
+
+The **Storage Assistant low stock** sensor (normally `sensor.storage_assistant_low_stock`) reports how many different consumables are low. It only publishes a count. For a single reminder when the first supply runs low, use a Home Assistant numeric state trigger above 0.
 
 ## Rooms and locations
 

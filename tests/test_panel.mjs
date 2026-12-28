@@ -253,3 +253,30 @@ test("a delayed previous scan cannot overwrite the current read-only result",asy
   assert.doesNotMatch(list.innerHTML,/Drawer A|<button|data-item/);
   assert.equal(panel.data,null);
 });
+
+test("low stock uses household totals and keeps depleted records editable",()=>{
+  const {panel,list}=fixture();
+  panel.tab="items";
+  panel.scope="low";
+  const supply=panel.data.items.supply={
+    name:"Coffee",aliases:[],consumable:true,unit:"packs",minimum:3,
+    spots:[{at:"cell",home:"unit",qty:2},{at:"room",home:"room",qty:2}]
+  };
+  panel.drawList();
+  assert.doesNotMatch(list.innerHTML,/Coffee|Keys/);
+  supply.spots[0].qty=1;
+  panel.drawList();
+  assert.match(list.innerHTML,/Low stock/);
+  assert.match(list.innerHTML,/× 1 packs/);
+  supply.spots.forEach(s=>s.qty=0);
+  panel.drawList();
+  assert.match(list.innerHTML,/Out of stock/);
+  assert.match(list.innerHTML,/data-id="supply"/);
+  panel.scope="away";
+  panel.drawList();
+  assert.doesNotMatch(list.innerHTML,/Coffee/);
+  panel.tab="places";
+  panel.scope="cell";
+  panel.drawList();
+  assert.doesNotMatch(list.innerHTML,/Coffee/);
+});

@@ -1,12 +1,13 @@
 """Serialise changes, commit per utterance and isolate unfinished conversations."""
 
 import asyncio
+import logging
 import time
 from copy import deepcopy
 from datetime import UTC, datetime
 
 from .corrections import ALIAS_SECONDS, recover_learned_aliases
-from .inventory import Inventory, Problem, blank, cell_label, key, new_id
+from .inventory import MAX_COUNT, Inventory, Problem, blank, cell_label, key, new_id
 from .speech import Dialogue, Reply, Session
 
 SESSION_SECONDS = 240
@@ -42,6 +43,23 @@ def set_grid_types(inv, unit, labels):
         raise Problem("A compartment type is outside the grid.")
 
 
+def configure_stock(item, fields):
+    """Keep ordinary records compatible and require complete counts for supplies."""
+    if not fields.get("consumable", item.get("consumable", False)):
+        for option in ("consumable", "unit", "minimum", "shopping", "notify"):
+            item.pop(option, None)
+        return
+    minimum = fields.get("minimum", item.get("minimum", 0))
+    if type(minimum) is not int or not 0 <= minimum <= MAX_COUNT:
+        raise Problem("Choose a whole number from 0 to 999999999 for low stock.")
+    unit = " ".join(fields.get("unit", item.get("unit", "")).split())
+    if len(unit) > 30:
+        raise Problem("Use a unit of up to 30 characters.")
+    item.update(consumable=True, minimum=minimum, unit=unit)
+    for flag in ("shopping", "notify"):
+        item[flag] = fields.get(flag, item.get(flag)) is True
+
+
 class Manager:
     def __init__(self, store, data, options=None):
         self.store = store
@@ -51,6 +69,8 @@ class Manager:
         self.options = options or {}
         self.lock = asyncio.Lock()
         self.sessions = {}
+        self.listeners = set()
+        self.adjustments = {}
         self.pending_deletes = {}
         self.pending_aliases = {}
         self.undo = None
@@ -75,10 +95,18 @@ class Manager:
         new["history"] = [{"at": now, "text": text}, *self.data["history"][:199]]
         new["revision"] = self.data["revision"] + 1
         await self.store.async_save(new)
-        self.undo = (owner, self.data, time.monotonic() + SESSION_SECONDS)
+        previous = self.data
+        self.undo = (owner, previous, time.monotonic() + SESSION_SECONDS)
         self.data = new
         self.pending_deletes.clear()
         self.pending_aliases.clear()
+        for listener in tuple(self.listeners):
+            try:
+                listener(previous["items"], new["items"])
+            except Exception:
+                logging.getLogger(__name__).exception(
+                    "Failed to report inventory change"
+                )
 
     async def command(self, raw, session_id, owner=None, area=None, area_id=None):
         owner = owner or session_id
@@ -140,7 +168,7 @@ class Manager:
             s.revision = self.data["revision"]
             s.correction_context = (owner, area_id) if s.correction else None
             s.expires = now + (ALIAS_SECONDS if s.correction else SESSION_SECONDS)
-            if s.pending or s.tidy or s.last_item:
+            if s.pending or s.tidy or s.last_item or s.stock_item:
                 self.sessions[session_id] = s
             else:
                 self.sessions.pop(session_id, None)
@@ -206,14 +234,24 @@ class Manager:
                     fields.get("photo"),
                 )
                 if kind == "items":
+                    item = inv.items[identifier]
+                    configure_stock(item, fields)
                     spots = fields["spots"]
                     used = set()
                     if not spots or len(spots) > 100:
                         raise Problem("Select between 1 and 100 locations.")
                     for spot in spots:
-                        if spot["qty"] is not None and (
+                        if item.get("consumable"):
+                            if (
+                                type(spot["qty"]) is not int
+                                or not 0 <= spot["qty"] <= MAX_COUNT
+                            ):
+                                raise Problem(
+                                    "Enter a whole count for every location, including zero for empty stock."
+                                )
+                        elif spot["qty"] is not None and (
                             type(spot["qty"]) is not int
-                            or not 1 <= spot["qty"] <= 999999999
+                            or not 1 <= spot["qty"] <= MAX_COUNT
                         ):
                             raise Problem(
                                 "Enter a positive whole number or leave the count empty."

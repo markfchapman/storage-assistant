@@ -1,6 +1,7 @@
 """Permission-scoped household inventory tools for the selected Assist agent."""
 
 from copy import deepcopy
+from time import monotonic
 
 import probatio as vol
 from homeassistant.components.conversation.chat_log import current_chat_log
@@ -98,6 +99,7 @@ class InventoryTool(Tool):
                     "move",
                     "contents",
                     "set_quantity",
+                    "adjust_stock",
                     "locations",
                     "find",
                     "confirm_alias",
@@ -121,7 +123,11 @@ class InventoryTool(Tool):
                 learn = allowed(manager, llm_context, "allow_learn") and allowed(
                     manager, llm_context, "allow_lookup"
                 )
-                turn = current_turn(hass) if learn or self.action == "delete" else None
+                turn = (
+                    current_turn(hass)
+                    if learn or self.action in ("delete", "adjust_stock")
+                    else None
+                )
                 owner = (
                     "ai",
                     llm_context.agent_id,
@@ -144,6 +150,29 @@ class InventoryTool(Tool):
                     return ToolResult(data=offer)
                 if self.permission == "allow_lookup":
                     return ToolResult(data=lookup(inv, self.action, args))
+                adjustment = None
+                if self.action == "adjust_stock" and turn:
+                    # A model may repeat a non-idempotent tool within one user turn.
+                    now = monotonic()
+                    manager.adjustments = {
+                        k: v for k, v in manager.adjustments.items() if v[0] > now
+                    }
+                    iid = inv.item_id(args["item"])
+                    if iid:
+                        spots = inv.current_spots(inv.items[iid], args.get("location"))
+                        if len(spots) == 1:
+                            adjustment = (
+                                owner,
+                                turn.current,
+                                iid,
+                                spots[0]["at"],
+                                args["operation"],
+                                args["quantity"],
+                            )
+                            if adjustment in manager.adjustments:
+                                return ToolResult(
+                                    data=manager.adjustments[adjustment][1]
+                                )
                 draft = deepcopy(manager.data)
                 inv = Inventory(draft, area_id)
                 reply = apply_change(manager, inv, self.action, args, owner, turn)
@@ -156,13 +185,14 @@ class InventoryTool(Tool):
                             "That location doesn't exist here. Choose an existing location or enable Create locations."
                         )
                     await manager.commit(draft, reply.text, owner)
-                return ToolResult(
-                    data={
-                        "result": reply.text,
-                        "changed": changed,
-                        "ask_user": reply.follow_up,
-                    }
-                )
+                result = {
+                    "result": reply.text,
+                    "changed": changed,
+                    "ask_user": reply.follow_up,
+                }
+                if changed and adjustment:
+                    manager.adjustments[adjustment] = (monotonic() + 240, result)
+                return ToolResult(data=result)
         except vol.Invalid:
             return ToolResult(
                 data={
@@ -217,18 +247,27 @@ TOOLS = (
         {},
     ),
     InventoryTool(
+        "low_stock",
+        "allow_lookup",
+        "List low and depleted supplies",
+        "What are we running low on? List consumables at or below their household minimum, including zero.",
+        {},
+    ),
+    InventoryTool(
         "store",
         "allow_add",
         "Store a household item",
         "Record a new item at a location. Keep the unit name and any compartment code together in "
         "location, for example 'Parts rack A1'. Give the item name alone and an optional initial quantity. "
         "Omit additional unless the user explicitly wants another batch alongside existing ones. "
-        "For a move use the move tool instead.",
+        "Set consumable=true with a starting count only when asked to track a new consumable. "
+        "Use adjust_stock for purchases of existing supplies and move for relocation.",
         {
             vol.Required("item"): str,
             vol.Required("location"): str,
             vol.Optional("quantity"): COUNT,
             vol.Optional("additional"): bool,
+            vol.Optional("consumable"): bool,
         },
     ),
     InventoryTool(
@@ -259,10 +298,25 @@ TOOLS = (
         },
     ),
     InventoryTool(
+        "adjust_stock",
+        "allow_quantity",
+        "Report supplies used or bought",
+        "Change an existing consumable by the amount stated. For 'I used two AA batteries' use operation "
+        "'use', item 'AA batteries', quantity 2. For 'I bought 8 more' use 'restock', quantity 8 and "
+        "the item from context. Ask for a missing amount or unclear item. Only pass a location if specified. "
+        "Use the saved counting unit. Ask before converting packs. Never calculate the new total or retry.",
+        {
+            vol.Required("operation"): vol.In(["use", "restock"]),
+            vol.Required("item"): str,
+            vol.Required("quantity"): COUNT,
+            vol.Optional("location"): str,
+        },
+    ),
+    InventoryTool(
         "set_quantity",
         "allow_quantity",
         "Set the quantity of an existing item",
-        "Set a batch's absolute positive count, never a delta. Ask which current location if more than one. "
+        "Only for an explicit new total. For amounts used or bought use adjust_stock. Ask which current location if more than one. "
         "Do not estimate a count or use zero to remove an item.",
         {
             vol.Required("item"): str,
@@ -304,6 +358,12 @@ def async_get_tools(hass, llm_context, api_id):
         "Never report a change unless changed is true. If a tool is unavailable, explain which Storage Assistant "
         "permission is needed."
     )
+    if allowed(manager, llm_context, "allow_quantity"):
+        prompt += (
+            " For reports of using or buying supplies use storage_assistant__adjust_stock once with the "
+            "amount used or bought. A purchase adds to stock. Never use set_quantity, store, delete or "
+            "a shopping list action for these reports. Repeat the remaining count returned by the tool."
+        )
     if allowed(manager, llm_context, "allow_learn") and allowed(
         manager, llm_context, "allow_lookup"
     ):

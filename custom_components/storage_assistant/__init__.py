@@ -17,12 +17,13 @@ from homeassistant.helpers.storage import Store
 from .const import DOMAIN, HOUSEHOLD_SCANS, PANEL, TITLE, VERSION
 from .inventory import Inventory, Problem
 from .manager import Manager
+from .stock_alerts import register_alerts, shopping_entity
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 ASSETS = "/storage_assistant_assets"
 MODULE = f"{ASSETS}/panel.js"
-PLATFORMS = [Platform.CONVERSATION]
+PLATFORMS = [Platform.CONVERSATION, Platform.SENSOR]
 
 
 async def async_setup(hass, config):
@@ -46,6 +47,7 @@ async def async_setup_entry(hass, entry):
     )
     manager = Manager(store, await store.async_load(), entry.options)
     entry.runtime_data = manager
+    register_alerts(hass, entry, manager)
     registry = ar.async_get(hass)
 
     async def sync_rooms(event=None):
@@ -149,6 +151,11 @@ _FIELDS = {
     vol.Optional("letters_across"): bool,
     vol.Optional("compartment_label"): str,
     vol.Optional("compartment_labels"): {str: str},
+    vol.Optional("consumable"): bool,
+    vol.Optional("unit"): str,
+    vol.Optional("minimum"): int,
+    vol.Optional("shopping"): bool,
+    vol.Optional("notify"): bool,
     vol.Optional("spots"): [
         {
             vol.Required("at"): str,
@@ -203,6 +210,7 @@ async def websocket(hass, connection, msg):
             )
         if action != "list" or msg["revision"] != manager.data["revision"]:
             result["inventory"] = manager.data
+            result["shopping_available"] = shopping_entity(hass) is not None
             result["household_scans"] = manager.options.get(HOUSEHOLD_SCANS) is True
         connection.send_result(msg["id"], result)
     except (Problem, KeyError) as err:

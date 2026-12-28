@@ -5,17 +5,22 @@ from dataclasses import dataclass, field
 
 from .corrections import NO, YES, Correction, proposal
 from .inventory import (
+    MAX_COUNT,
     NUMBERS,
     Ambiguous,
     Inventory,
     Problem,
+    amount,
     clean,
     counted,
+    is_low,
+    item_key,
     key,
     location,
     name,
     new_id,
     spoken,
+    stock_total,
 )
 
 
@@ -26,6 +31,7 @@ class Request:
     destination: str = ""
     source: str = ""
     qty: int | None = None
+    consumable: bool = False
 
 
 @dataclass
@@ -41,6 +47,7 @@ class Session:
     total: int = 0
     visited: set[str] = field(default_factory=set)
     last_item: str = ""
+    stock_item: str = ""
     last_at: str = ""
     last_action: str = ""
     revision: int = 0
@@ -152,6 +159,8 @@ class Dialogue:
     def turn(self, raw):
         s = self.s
         text = command_text(raw)
+        previous_stock = s.stock_item if s.revision == self.inv.data["revision"] else ""
+        s.stock_item = ""
         if s.correction:
             correction, request = s.correction, s.pending
             s.correction = s.pending = None
@@ -318,7 +327,17 @@ class Dialogue:
             text,
         ):
             return self.run(Request("find", m[1]))
-        if m := match(r"how many (.+?) (?:do i have|are there)(?: in (.+))?", text):
+        if match(
+            r"(?:what(?:'s| is) (?:running |in )?low(?: on stock)?|what (?:am i|are we) (?:running )?low on|(?:list |show )?low stock|what (?:do i|do we) need to (?:buy|restock))",
+            text,
+        ):
+            low = [iid for iid, item in self.inv.items.items() if is_low(item)]
+            if len(low) == 1:
+                s.stock_item = low[0]
+            return self.respond(self.inv.low_stock())
+        if m := match(
+            r"how many (.+?) (?:do i have|are there)(?: left)?(?: in (.+))?", text
+        ):
             item = self.inv.item(m[1], lookup=True)
             ids = (
                 self.inv.descendants(self.inv.lookup_place(m[2]))
@@ -334,7 +353,8 @@ class Dialogue:
                     (f"I've counted {total}. " if total else "")
                     + "Some quantities are unknown."
                 )
-            return self.respond(f"You have {total} {item['name']}.")
+            s.stock_item = self.inv.item_id(m[1]) or ""
+            return self.respond(f"You have {amount(item, total)}.")
         if m := match(
             r"(?:when did i (?:last )?(?:move|store|put away)|show history for) (.+)",
             text,
@@ -409,10 +429,39 @@ class Dialogue:
             if key(item) in ("it", "them") and s.last_item:
                 item = s.last_item
             return self.run(Request("return", name(item), source=m[2] or m[4] or ""))
-        if m := match(r"(?:i(?:'ve| have)? )?(?:used|use|consumed) (.+)", text):
-            item, source = split_source(m[1])
-            title, qty = counted(item)
-            return self.run(Request("use", title, source=source, qty=qty or 1))
+        if m := match(
+            r"(?:i(?:'ve| have)? )?(?:just )?(used|use|consumed|bought|purchased|restocked|restock) (.+)",
+            text,
+        ):
+            action = "use" if key(m[1]) in ("use", "used", "consumed") else "restock"
+            body, source = split_source(m[2])
+            if (
+                action == "restock"
+                and not source
+                and (dest := match(r"(.+?) (?:in|for|to|into) (.+)", body))
+            ):
+                body, source = dest[1], dest[2]
+            body = re.sub("^another ", "", body, flags=re.I)
+            words, qty = counted(body, allow_bare=True)
+            title = re.sub(r"^more(?: |$)", "", words, flags=re.I)
+            if key(title) in ("", "of them", "them", "it"):
+                previous = self.inv.items.get(previous_stock)
+                if not previous or not previous.get("consumable"):
+                    raise Problem("Please say the item name and the quantity.")
+                title = previous["name"]
+            if (
+                not self.inv.item_id(title)
+                and (unit := match(r"(.+?) of (.+)", title))
+                and (iid := self.inv.item_id(unit[2]))
+                and item_key(self.inv.items[iid].get("unit", "")) == item_key(unit[1])
+            ):
+                title = unit[2]
+            if qty is None and match(r"(?:a|an|another) .+", m[2]):
+                qty = 1
+            return self.run(Request(action, title, source=source, qty=qty))
+        if m := match(r"store (.+?) in (.+) as (?:a )?consumable", text):
+            title, qty = counted(m[1])
+            return self.run(Request("store", title, m[2], qty=qty, consumable=True))
         if m := match(r"(?:forget|remove) (.+?) from (.+)", text):
             return self.run(Request("remove", name(m[1]), source=m[2]))
         if m := match(
@@ -526,7 +575,12 @@ class Dialogue:
             else:
                 return Reply("Please say move, add, or cancel.", True)
         elif s.question == "source":
-            r.source = re.sub(r"^from ", "", text, flags=re.IGNORECASE)
+            r.source = re.sub(r"^(?:from|in|to) ", "", text, flags=re.IGNORECASE)
+        elif s.question == "quantity":
+            tail, qty = counted(text, allow_bare=True)
+            if qty is None or tail:
+                return Reply("How many? Say a whole number or cancel.", True)
+            r.qty = qty
         elif s.question == "destination":
             if match(r"here|in this room", text):
                 if not self.area:
@@ -573,6 +627,7 @@ class Dialogue:
             return self.respond(self.inv.contents(request.destination))
         if request.action == "find":
             answer = self.respond(self.inv.find(request.item))
+            self.s.stock_item = self.inv.item_id(request.item) or ""
             answer.unknown_item = answer.text.startswith("I don't have a record of ")
             return answer
         messages = []
@@ -627,7 +682,16 @@ class Dialogue:
                 if any(p["home"] == pid for p in spots):
                     raise Problem("That's already a usual home. Say put the item back.")
         spot = None
-        if action in ("move", "take", "return", "use", "remove"):
+        if action in ("use", "restock"):
+            if action == "restock" and not item.get("consumable"):
+                raise Problem(
+                    "Set the item type to Consumable in Storage Assistant before restocking."
+                )
+            if r.qty is None:
+                if item.get("consumable"):
+                    return self.ask(r, "quantity", f"How many {item['name']}?")
+                r.qty = 1
+        if action in ("move", "take", "return", "use", "restock", "remove"):
             choices = spots
             if action == "return":
                 choices = [p for p in spots if p["at"] != p["home"]]
@@ -635,7 +699,9 @@ class Dialogue:
                     if any(inv.places[p["home"]].get("catch_all") for p in spots):
                         raise Problem(f"Please choose a new home for {item['name']}.")
                     return f"{item['name']} is already home."
-            if r.source:
+            if action in ("use", "restock") and item.get("consumable"):
+                choices = inv.current_spots(item, r.source)
+            elif r.source:
                 try:
                     ids = inv.descendants(inv.lookup_place(r.source))
                 except Ambiguous:
@@ -671,8 +737,12 @@ class Dialogue:
                         parent = candidate
             pid = inv.resolve(r.destination, create=True, parent=parent)
         if action in ("store", "add"):
+            if (r.consumable or (item and item.get("consumable"))) and r.qty is None:
+                return self.ask(r, "quantity", f"How many {r.item} should I store?")
             if not item:
                 item = {"name": r.item, "aliases": [], "spots": spots}
+                if r.consumable:
+                    item["consumable"] = True
                 inv.items[new_id()] = item
             spots.append({"home": pid, "at": pid, "qty": r.qty})
             desc = f"{r.qty} " if r.qty is not None else ""
@@ -706,8 +776,28 @@ class Dialogue:
                     "Some quantities are unknown. Please move each batch separately."
                 )
             qty = sum(p["qty"] for p in spots) if spots[0]["qty"] is not None else None
+            if qty is not None and qty > MAX_COUNT:
+                raise Problem("The combined count would be too large.")
             spots[:] = [{"at": pid, "home": pid, "qty": qty}]
             message = f"Moved all {item['name']} to {inv.say(pid)}."
+        elif action in ("use", "restock") and item.get("consumable"):
+            if spot["qty"] is None:
+                raise Problem("Set a starting count before adjusting stock.")
+            new = spot["qty"] + (r.qty if action == "restock" else -r.qty)
+            if new < 0:
+                raise Problem(f"Only {spot['qty']} recorded there. Nothing changed.")
+            if new > MAX_COUNT:
+                raise Problem("That would exceed the maximum count. Nothing changed.")
+            spot["qty"] = new
+            verb = "Used" if action == "use" else "Added"
+            message = (
+                f"{verb} {amount(item, r.qty)}. {new} left in {inv.say(spot['at'])}."
+            )
+            total = stock_total(item)
+            if len(spots) > 1:
+                message += f" {total} in total."
+            if is_low(item):
+                message += " Out of stock." if total == 0 else " Stock is low."
         elif action in ("remove", "use"):
             if action == "use":
                 if spot["qty"] is None:
@@ -724,6 +814,8 @@ class Dialogue:
                     del inv.items[iid]
         self.changes.append(message)
         s.last_item = item["name"]
+        if item.get("consumable") and action != "remove":
+            s.stock_item = inv.item_id(item["name"])
         s.last_at = (
             pid
             if action in ("store", "add", "move", "take") and not self.s.tidy

@@ -544,3 +544,97 @@ async def test_deletion_needs_the_next_real_user_turn(setup, monkeypatch):
     assert result.data["changed"] and len(manager.data["items"]) == 1
     assert Inventory(manager.data).item("batteries")["spots"][0]["qty"] == 6
     assert (await turn(confirm)).error
+
+
+async def test_adjustments_are_deltas_scoped_to_quantity_permission(setup):
+    hass, manager, ctx, call = setup
+    await manager.command("Store a drill in Office", "s")
+    saved = await call(
+        "store", item="AA batteries", quantity=8, location="Office", consumable=True
+    )
+    assert saved.data["changed"]
+    manager.options = {"fallback": AGENT, "allow_quantity": True}
+    tools = llm.async_get_tools(hass, ctx, ai.LLM_API_ASSIST)
+    assert {t.action for t in tools.tools} == {"set_quantity", "adjust_stock"}
+    assert "adjust_stock" in tools.prompt
+
+    async def adjust(op="use", count=2, item="AA batteries", **kwargs):
+        return await call(
+            "adjust_stock", item=item, operation=op, quantity=count, **kwargs
+        )
+
+    before = deepcopy(manager.data)
+    for count in (0, True, 1.5, -1, 9, 1000000000):
+        assert (await adjust(count=count)).error
+    assert (await adjust("restock", 999999999)).error
+    assert (await adjust("delete")).error
+    assert (await adjust(item="drill")).error
+    assert (await adjust(item="AAA batteries")).error
+    assert (await adjust(item="missing")).error
+    assert (await adjust(location="Garage")).data["ask_user"]
+    assert (await call("low_stock")).error
+    assert manager.data == before
+
+    result = await adjust()
+    assert result.data["changed"] and "6 left" in result.data["result"]
+    zero = await adjust(count=6)
+    assert zero.data["changed"] and "Out of stock" in zero.data["result"]
+    manager.options = {"fallback": AGENT, "allow_lookup": True}
+    assert (await adjust("restock", 5)).error
+    assert "0 AA batteries" in (await call("low_stock")).data["result"]
+    assert (
+        "out of AA batteries"
+        in (await call("find", item="AA batteries")).data["result"]
+    )
+    manager.options["allow_quantity"] = True
+    bought = await adjust("restock", 12)
+    assert bought.data["changed"] and "12 left" in bought.data["result"]
+    assert "No tracked items" in (await call("low_stock")).data["result"]
+    assert manager.data["places"] == before["places"]
+    assert manager.data["items"].keys() == before["items"].keys()
+
+
+async def test_adjustments_choose_location_and_do_not_repeat_within_turn(
+    setup, monkeypatch
+):
+    _, manager, _, call = setup
+    await manager.command("Store 5 AA batteries in Kallax A1 as a consumable", "s")
+    await manager.command("Also store 3 AA batteries in Kallax B1", "s")
+    before = deepcopy(manager.data)
+    args = {"item": "AA batteries", "quantity": 2, "operation": "use"}
+    for op in ("use", "restock"):
+        result = await call("adjust_stock", **{**args, "operation": op})
+        assert (
+            result.data["ask_user"]
+            and "A1" in result.data["result"]
+            and "B1" in result.data["result"]
+        )
+    manager.options["allow_lookup"] = False
+    prompt = await call("adjust_stock", **args)
+    assert prompt.data["ask_user"] and "A1" not in prompt.data["result"]
+    assert manager.data == before
+    turn = SimpleNamespace(conversation="chat", current=1)
+    monkeypatch.setattr(llm, "current_turn", lambda _: turn)
+    a, b = await asyncio.gather(
+        call("adjust_stock", location="Kallax A1", **args),
+        call("adjust_stock", location="A1", **args),
+    )
+    assert a.data == b.data and a.data["changed"]
+    assert manager.data["revision"] == before["revision"] + 1
+    assert (await call("adjust_stock", location="B1", **args)).data["changed"]
+    turn.current = 2
+    assert (await call("adjust_stock", location="A1", **args)).data["changed"]
+    assert [
+        p["qty"] for p in Inventory(manager.data).item("AA batteries")["spots"]
+    ] == [1, 1]
+    turn.current = 3
+    results = await asyncio.gather(
+        *[
+            call("adjust_stock", location="B1", **{**args, "operation": "restock"})
+            for _ in range(3)
+        ]
+    )
+    assert all(r.data["changed"] for r in results)
+    assert [
+        p["qty"] for p in Inventory(manager.data).item("AA batteries")["spots"]
+    ] == [1, 3]

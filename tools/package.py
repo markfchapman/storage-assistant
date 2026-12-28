@@ -14,6 +14,7 @@ SOURCE = (
     "README.md",
     "docs/aliases.png",
     "docs/compartments.png",
+    "docs/consumables.png",
     "docs/catch-all.png",
     "docs/guide.md",
     "docs/inventory.png",

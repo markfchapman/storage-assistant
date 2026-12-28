@@ -2,6 +2,9 @@
 const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({
   "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"
 }[c]));
+const stockTotal = item => item.spots.reduce((n,s)=>n+s.qty,0);
+const isLow = item => item.consumable && item.spots.every(s=>s.qty!=null) && stockTotal(item)<=(item.minimum??0);
+const quantity = (item,spot) => spot.qty==null?"":"× "+spot.qty+(item.unit?" "+item.unit:"");
 const cellCode = place => {
   const pattern=/^(?:(?:drawer|cupboard|shelf|box|compartment) )?([A-Z])([1-9]\d?)$/i;
   return [place.name,...(place.aliases||[])].map(value=>pattern.exec(value)).find(Boolean);
@@ -138,7 +141,7 @@ h2{font-size:22px;line-height:1.25;letter-spacing:-.6px}
 small,.muted,.sub{color:var(--muted);font-size:13px;font-weight:450}
 .sub{display:block}
 .cell>span{display:block}
-.flag{color:var(--warn-ink);background:var(--warn-bg);padding:3px 8px;border-radius:8px;display:inline-block;font-size:13px;font-weight:550}
+.flag,.stock-badge{color:var(--warn-ink);background:var(--warn-bg);padding:3px 8px;border-radius:8px;display:inline-block;font-size:13px;font-weight:550}
 .empty{text-align:center;padding:48px 16px;max-width:500px;margin:auto}
 .empty p{margin:8px auto 18px;color:var(--muted)}
 .empty .thumb{margin-bottom:12px;width:54px;height:54px}
@@ -155,6 +158,22 @@ label input,label select{font-weight:400}
 .spot label,.grid label{flex:1;min-width:0;margin:0}
 .spot label:nth-child(3){max-width:80px}
 .spot .icon{margin-bottom:3px}
+#stock-options[hidden],.step[hidden]{display:none}
+#stock-options{border:0;border-radius:12px;padding:12px 14px;margin:8px 0;background:var(--tint);min-width:0}
+#stock-options .grid{margin:0 0 8px}
+#stock-options .opt{flex-direction:row;align-items:center;gap:8px;margin:10px 0 4px}
+#stock-options input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent);margin:0}
+#stock-options small{display:block;line-height:1.4}
+.spot .step{padding:0;min-width:34px;height:38px;font-size:21px;margin-bottom:1px}
+.spot .step:disabled{opacity:.45}
+.spot.supply{flex-wrap:wrap}
+.spot.supply label:nth-child(-n+2){flex:1 1 calc(50% - 3px)}
+.spot.supply label:nth-child(3){order:2;max-width:140px;flex:1}
+.spot.supply .less{order:1}
+.spot.supply .more{order:3}
+.spot.supply .icon{order:4;margin-left:auto}
+.spot.supply .step{align-self:flex-end}
+.spot.supply input{text-align:center}
 #form .row:last-child{margin-top:14px;border-top:1px solid var(--line);padding-top:18px}
 .danger,#error{color:color-mix(in srgb,var(--error-color,#db4030) 65%,var(--ink))}
 #error{font-weight:550;margin-top:8px;overflow-wrap:anywhere}
@@ -375,7 +394,7 @@ class StoragePanel extends HTMLElement {
       const result=await this.ha.callWS({type:"storage_assistant/contents",location});
       if(this.reading!==request)return;
       const rows=result.items.map(item=>{
-        const detail=item.spots.map(s=>[s.location,s.qty==null?"":"× "+s.qty].filter(Boolean).join(" ")).join(" · ");
+        const detail=item.spots.map(s=>[s.location,quantity(item,s)].filter(Boolean).join(" ")).join(" · ");
         return `<div class="record place"><span class="title">${this.thumbnail({},"package-variant-closed")}${esc(item.name)}</span>
           <span class="detail">${esc(detail)}</span></div>`;
       });
@@ -502,6 +521,7 @@ class StoragePanel extends HTMLElement {
     if(session!==this.session)throw Error("The signed-in user changed.");
     if(res.inventory && (!this.data || res.inventory.revision>=this.data.revision)){
       this.householdScans=res.household_scans===true;
+      this.shoppingAvailable=res.shopping_available===true;
       this.data=res.inventory;this.draw();
     }
     return res;
@@ -511,7 +531,7 @@ class StoragePanel extends HTMLElement {
     if(!this.admin)return this.loadLabel(manual);
     if(this.loading)return;
     this.loading=true;
-    try{await this.request("list");if(manual)this.notify("Inventory refreshed")}
+    try{await this.request("list",manual?{revision:-1}:{});if(manual)this.notify("Inventory refreshed")}
     catch(e){this.notify(e.message || "Could not load Storage Assistant")}
     finally{this.loading=false}
   }
@@ -565,11 +585,12 @@ class StoragePanel extends HTMLElement {
   draw(){
     if(!this.data)return;
     const {items,places}=this.data;
-    if(this.scope && this.scope!=="away" && !places[this.scope])this.scope="";
+    if(this.scope && !["away","low"].includes(this.scope) && !places[this.scope])this.scope="";
     const n=Object.keys(items).length;
     const rooms=Object.keys(places).filter(id=>places[id].area_id);
     const m=Object.keys(places).length-rooms.length;
-    const away=Object.values(items).filter(i=>i.spots.some(p=>p.at!==p.home&&!places[p.home].catch_all)).length;
+    const low=Object.values(items).filter(isLow).length;
+    const away=Object.values(items).filter(i=>i.spots.some(p=>p.qty!==0&&p.at!==p.home&&!places[p.home].catch_all)).length;
     const catchAll=Object.keys(places).find(id=>places[id].catch_all===1);
     const waiting=catchAll?Object.values(items).filter(i=>i.spots.some(
       s=>places[s.at].catch_all||places[s.home].catch_all)).length:0;
@@ -578,8 +599,9 @@ class StoragePanel extends HTMLElement {
     this.$("main").classList.toggle("scanned",!!this.scanId);
     if(this.scanId)return this.drawScan();
     this.$("#counts").innerHTML=`<span>${n} item${n===1?"":"s"}</span>${rooms.length?`<span>${rooms.length} room${rooms.length===1?"":"s"}</span>`:""}<span>${m} location${m===1?"":"s"}</span><button id="away">${away} to put away</button>
-      ${waiting?`<button id="reassign">${waiting} to reassign</button>`:""}`;
+      <button id="low">${low} low stock</button>${waiting?`<button id="reassign">${waiting} to reassign</button>`:""}`;
     if(waiting)this.$("#reassign").onclick=()=>{this.source="";this.changeTab("items",catchAll)};
+    this.$("#low").onclick=()=>{this.source="";this.changeTab("items","low")};
     this.$("#away").onclick=()=>this.changeTab("items","away");
     this.root.querySelectorAll("[data-tab]").forEach(b=>{
       b.classList.toggle("active",b.dataset.tab===this.tab);
@@ -596,7 +618,7 @@ class StoragePanel extends HTMLElement {
         <option value="ha">Home Assistant rooms</option>
       </select>
       ${isItem?`<select id="scope" aria-label="Filter by location"><option value="">All locations</option>
-      <option value="away">To put away</option>${this.source==="ha"?roomChoices:this.options(this.scope)}</select>`:
+      <option value="away">To put away</option><option value="low">Low stock</option>${this.source==="ha"?roomChoices:this.options(this.scope)}</select>`:
         rooms.length?`<select id="scope" aria-label="Go to room"><option value="">All rooms</option>${roomChoices}</select>`:""}
       <button id="create" class="${isItem?"primary":"secondary"}">${glyph("plus")}Add ${isItem?"item":this.scope?"sublocation":"location"}</button>
       ${isItem?"":`<button id="quick" class="primary">${glyph("view-grid-plus-outline")}Quick setup</button>`}`;
@@ -605,7 +627,7 @@ class StoragePanel extends HTMLElement {
       this.$("#source").onchange=e=>{
         this.source=e.target.value;
         if(this.source==="ha"&&(this.tab==="places"||
-            (this.scope!=="away"&&!this.matchesSource(this.scope))))this.scope="";
+            (!["away","low"].includes(this.scope)&&!this.matchesSource(this.scope))))this.scope="";
         this.draw();
         this.$("#source").focus();
       };
@@ -659,6 +681,7 @@ class StoragePanel extends HTMLElement {
     for(const [id,item] of Object.entries(items).sort((a,b)=>a[1].name.localeCompare(b[1].name))){
       const visible=[];
       for(const spot of item.spots){
+        if(spot.qty===0)continue;
         for(let p=spot.at;p;p=places[p].parent){
           if(!contents.has(p))contents.set(p,new Set());
           contents.get(p).add(item.name);
@@ -666,7 +689,7 @@ class StoragePanel extends HTMLElement {
         if(this.matchesSource(spot.at)&&(search?(!here||this.contains(spot.at,here)):spot.at===here))visible.push(spot);
       }
       if(!visible.length||!match([item.name,...item.aliases]))continue;
-      const detail=visible.map(s=>[search?this.path(s.at):"",s.qty==null?"":"× "+s.qty].filter(Boolean).join(" ")).join(" · ");
+      const detail=visible.map(s=>[search?this.path(s.at):"",quantity(item,s)].filter(Boolean).join(" ")).join(" · ");
       direct.push(`<button class="record place" data-item="${esc(id)}">
         <span class="title">${this.thumbnail(item,"package-variant-closed")}${esc(item.name)}</span>
         <span class="detail">${esc(detail)}</span>${glyph("chevron-right")}</button>`);
@@ -951,18 +974,19 @@ class StoragePanel extends HTMLElement {
       for(const [id,i] of Object.entries(items).sort((a,b)=>a[1].name.localeCompare(b[1].name))){
         const matches=i.spots.filter(s=>{
           if(!this.matchesSource(s.at))return false;
-          if(this.scope==="away")return s.at!==s.home&&!this.data.places[s.home].catch_all;
+          if(this.scope==="low")return isLow(i);
+          if(this.scope==="away")return s.qty!==0&&s.at!==s.home&&!this.data.places[s.home].catch_all;
           return !this.scope||this.contains(s.at,this.scope)||(holding&&this.contains(s.home,this.scope));
         });
         if(!matches.length)continue;
         const spots=this.source||holding?matches:i.spots;
-        const away=spots.some(p=>p.at!==p.home);
+        const away=spots.some(p=>p.qty!==0&&p.at!==p.home);
         if(!search([i.name,...i.aliases,...spots.flatMap(p=>[this.path(p.at),this.path(p.home)])].join(" ")))continue;
         const count=spots.length;
         rows.push(`<button class="record" data-id="${esc(id)}">
           <span class="title">${this.thumbnail(i,"package-variant-closed",away)}
-          <span>${esc(i.name)}${count>1?`<span class="sub">${count} locations</span>`:""}</span></span>
-          ${lines(spots,p=>esc(this.path(p.at))+(p.qty!==null?` <b>× ${esc(p.qty)}</b>`:""))}
+          <span>${esc(i.name)}${isLow(i)?` <span class="stock-badge">${stockTotal(i)?"Low stock":"Out of stock"}</span>`:""}${count>1?`<span class="sub">${count} locations</span>`:""}</span></span>
+          ${lines(spots,p=>esc(this.path(p.at))+(p.qty!==null?` <b>${esc(quantity(i,p))}</b>`:""))}
           ${lines(spots,p=>this.data.places[p.home].catch_all?`<span class="flag">Choose a home</span>`:p.at===p.home?`<small>At home</small>`:`<span class="flag">${esc(this.path(p.home))}</span>`)}
           ${glyph("chevron-right")}</button>`);
       }
@@ -972,6 +996,7 @@ class StoragePanel extends HTMLElement {
     }
     let empty=`<h2>No matches</h2><p>Try a different search or location.</p>`;
     if(this.source&&!this.query)empty=`<h2>No items here</h2><p>Try a different location or source.</p>`;
+    else if(!this.query&&this.scope==="low")empty=`<h2>No low stock</h2><p>Choose Consumable when editing an item to track its stock level.</p>`;
     else if(!this.query&&this.data.places[this.scope]?.catch_all)empty=`<h2>All caught up</h2><p>No items here need reassigning.</p>`;
     else if(!this.query && !this.scope){
       if(this.tab==="history")empty=`<h2>No changes yet</h2><p>Your most recent 200 changes will appear here.</p>`;
@@ -1015,9 +1040,9 @@ class StoragePanel extends HTMLElement {
     }
     const rows=[];
     for(const [id,item] of Object.entries(items).sort((a,b)=>a[1].name.localeCompare(b[1].name))){
-      const spots=item.spots.filter(s=>this.contains(s.at,here));
+      const spots=item.spots.filter(s=>s.qty!==0&&this.contains(s.at,here));
       if(!spots.length)continue;
-      const detail=spots.map(s=>[s.at!==here?this.path(s.at):"",s.qty===null?"":"× "+s.qty].filter(Boolean).join(" ")).join(" · ");
+      const detail=spots.map(s=>[s.at!==here?this.path(s.at):"",quantity(item,s)].filter(Boolean).join(" ")).join(" · ");
       rows.push(`<button class="record place" data-item="${esc(id)}">
         <span class="title">${this.thumbnail(item,"package-variant-closed")}${esc(item.name)}</span>
         <span class="detail">${esc(detail)}</span>${glyph("chevron-right")}</button>`);
@@ -1246,6 +1271,9 @@ class StoragePanel extends HTMLElement {
       ["Find resistors","Hear each current location and any different usual home."],
       ["Take the multimeter to the office","Record a temporary location."],
       ["Put the multimeter back","Return it to its usual home."],
+      ["I used two AA batteries","Set the item type to Consumable first. For ChatGPT, enable Change quantities."],
+      ["I bought eight more AA batteries","Add to an existing count. Include the location if there are several."],
+      ["What am I running low on?","Check totals across all locations."],
       ["What needs putting away?","List items away from home."],
       ["Start tidying in Parts Rack D1","List items, say “next drawer D2”, then “finished”."],
       ["Undo that","Reverse your most recent change within four minutes."]
@@ -1296,7 +1324,18 @@ class StoragePanel extends HTMLElement {
       <label>Name<input class="field" name="title" ${room?"readonly":"autofocus required maxlength=120"} placeholder="${isItem?"e.g. Spare keys":"e.g. Kitchen drawer"}" value="${esc(record.name)}"></label>
       ${room&&record.area_aliases?.length?`<p class="muted">Also known as ${esc(record.area_aliases.join(", "))}</p>`:""}
       <label>Other names for voice searches<input class="field" name="aliases" placeholder="Separate with commas" value="${esc(record.aliases?.join(", "))}"></label>
-      ${isItem?`<div id="spots"></div><button type="button" id="another">${glyph("plus")}Another location</button>`:
+      ${isItem?`<label>Item type<select name="itemType">
+        <option value="reusable">Reusable</option><option value="consumable" ${record.consumable?"selected":""}>Consumable</option>
+      </select></label>
+      <div id="spots"></div><button type="button" id="another">${glyph("plus")}Another location</button>
+      <fieldset id="stock-options" hidden>
+        <div class="row grid"><label>Unit (optional)<input class="field" name="unit" maxlength="30" value="${esc(record.unit)}" placeholder="e.g. packs"></label>
+        <label>Low stock at<input class="field" name="minimum" type="number" min="0" max="999999999" value="${record.minimum??0}" required></label></div>
+        <small>Low stock starts when the total across all locations reaches this number or less. Zero keeps the item for next time.</small>
+        <label class="opt"><input type="checkbox" name="notify" ${record.notify?"checked":""}>Show a Home Assistant notification</label>
+        <label class="opt"><input type="checkbox" name="shopping" ${record.shopping?"checked":""} ${this.shoppingAvailable||record.shopping?"":"disabled"}>Add to Shopping List when low</label>
+        <small>${this.shoppingAvailable?"Adds the item once. Tick it off yourself after shopping.":"Home Assistant’s Shopping List is unavailable. Stock tracking still works."}</small>
+      </fieldset>`:
         `${room?"":`<label>Inside<select name="parent"><option value="">Home</option>${this.options(id?record.parent:parent,id,true)}</select></label>`}
         ${id?`<div class="row nested"><button type="button" id="child" class="secondary">${glyph("plus")}Add location here</button>
           <button type="button" id="contents">${glyph("magnify")}View contents</button></div>`:""}
@@ -1331,22 +1370,45 @@ class StoragePanel extends HTMLElement {
       for(const input of form.querySelectorAll("details input,details select"))input.oninput=updatePreview;
       updatePreview();
     }
+    const updateStock=()=>{
+      const enabled=form.elements.itemType.value==="consumable";
+      const options=this.$("#stock-options");
+      options.hidden=options.disabled=!enabled;
+      for(const row of form.querySelectorAll(".spot")){
+        const input=row.querySelector('[name="qty"]');
+        row.classList.toggle("supply",enabled);
+        input.min=enabled?"0":"1";
+        input.required=enabled;
+        for(const button of row.querySelectorAll(".step")){
+          button.hidden=!enabled;
+          button.disabled=button.classList.contains("less")?!(input.valueAsNumber>0):input.valueAsNumber>=999999999;
+        }
+      }
+    };
     const addSpot=(spot={})=>{
       const div=document.createElement("div");
       div.className="spot";
       div.innerHTML=`<label>Usual home<select name="home">${this.options(spot.home||this.scope)}</select></label>
         <label>Current location<select name="at"><option value="">Same as home</option>${this.options(spot.at!==spot.home?spot.at:null)}</select></label>
         <label>Count<input name="qty" class="field" type="number" min="1" max="999999999" placeholder="—" value="${esc(spot.qty)}"></label>
+        <button type="button" class="step less secondary" aria-label="Use one" hidden>−</button>
+        <button type="button" class="step more secondary" aria-label="Add one" hidden>+</button>
         <button type="button" class="icon" title="Remove location">${glyph("minus-circle-outline")}</button>`;
       this.$("#spots").append(div);
-      div.querySelector("button").onclick=()=>{
+      const input=div.querySelector('[name="qty"]');
+      input.oninput=updateStock;
+      div.querySelector(".less").onclick=()=>{input.stepDown();updateStock()};
+      div.querySelector(".more").onclick=()=>{input.stepUp();updateStock()};
+      div.querySelector(".icon").onclick=()=>{
         if(this.$("#spots").children.length>1)div.remove();
         else this.$("#error").textContent="An item needs at least one location.";
       };
     };
     if(isItem){
       (record.spots||[{}]).forEach(addSpot);
-      this.$("#another").onclick=()=>addSpot();
+      form.elements.itemType.onchange=updateStock;
+      this.$("#another").onclick=()=>{addSpot();updateStock()};
+      updateStock();
     }
     let photo=record.photo;
     const showPhoto=()=>{
@@ -1421,10 +1483,17 @@ class StoragePanel extends HTMLElement {
       const fields={kind,name:data.get("title"),aliases:data.get("aliases").split(",").map(s=>s.trim()).filter(Boolean)};
       if(id)fields.identifier=id;
       if(photo!==record.photo)fields.photo=photo;
-      if(isItem)fields.spots=data.getAll("home").map((home,i)=>({
-        home,at:data.getAll("at")[i]||home,qty:Number(data.getAll("qty")[i])||null
-      }));
-      else{
+      if(isItem){
+        fields.consumable=data.get("itemType")==="consumable";
+        if(fields.consumable)Object.assign(fields,{
+          unit:data.get("unit").trim(),minimum:Number(data.get("minimum")),
+          shopping:data.has("shopping"),notify:data.has("notify")
+        });
+        const counts=data.getAll("qty"),current=data.getAll("at");
+        fields.spots=data.getAll("home").map((home,i)=>({
+          home,at:current[i]||home,qty:counts[i]===""?null:Number(counts[i])
+        }));
+      }else{
         if(!room)fields.parent=data.get("parent");
         if(data.has("compartment_label"))fields.compartment_label=data.get("compartment_label");
         if(data.has("axis") && (record.letters_across||data.get("axis")==="across"))fields.letters_across=data.get("axis")==="across";
@@ -1436,6 +1505,7 @@ class StoragePanel extends HTMLElement {
       apply("save",fields);
     };
     dialog.showModal();
+    dialog.scrollTop=0;
   }
 }
 if(!customElements.get("storage-assistant-panel"))customElements.define("storage-assistant-panel",StoragePanel);

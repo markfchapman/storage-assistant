@@ -177,19 +177,19 @@ def item_key(text: str) -> str:
     return text
 
 
-def counted(raw: str) -> tuple[str, int | None]:
+def counted(raw: str, *, allow_bare=False) -> tuple[str, int | None]:
     """A leading count is optional. Preserve part numbers like 3D and 10k."""
     text = re.sub(r"^(?:some|the|my|our)\s+", "", clean(raw), flags=re.IGNORECASE)
     parts = text.split()
     for i in (2, 1):
-        if len(parts) <= i:
+        if len(parts) < i or (len(parts) == i and not allow_bare):
             continue
         prefix = " ".join(parts[:i]).lower().replace("-", " ")
         count = int(prefix) if re.fullmatch(r"\d{1,9}", prefix) else NUMBERS.get(prefix)
         if count is not None:
             if not count:
                 raise Problem("Please give a positive quantity.")
-            return name(" ".join(parts[i:])), count
+            return name(" ".join(parts[i:])) if parts[i:] else "", count
     return name(text), None
 
 
@@ -200,6 +200,28 @@ def spoken(values):
         if values
         else ""
     )
+
+
+MAX_COUNT = 999_999_999
+
+
+def stock_total(item):
+    """Never infer a total from a partial count."""
+    counts = [spot["qty"] for spot in item["spots"]]
+    return None if None in counts else sum(counts)
+
+
+def is_low(item):
+    return bool(
+        item.get("consumable")
+        and (total := stock_total(item)) is not None
+        and total <= item.get("minimum", 0)
+    )
+
+
+def amount(item, count):
+    unit = item.get("unit")
+    return f"{count} {unit} of {item['name']}" if unit else f"{count} {item['name']}"
 
 
 def blank():
@@ -331,10 +353,13 @@ class Inventory:
                     "qty": s.get("qty"),
                 }
                 for s in item["spots"]
-                if s["at"] in subtree
+                if s["at"] in subtree and s.get("qty") != 0
             ]
             if spots:
-                rows.append({"name": item["name"], "spots": spots})
+                row = {"name": item["name"], "spots": spots}
+                if item.get("unit"):
+                    row["unit"] = item["unit"]
+                rows.append(row)
         return {
             "name": place["name"],
             "compartment_label": place.get("compartment_label"),
@@ -617,6 +642,27 @@ class Inventory:
             raise Problem(f"I don't have a record of {name(text)}.")
         return self.items[iid]
 
+    def current_spots(self, item, source):
+        """Resolve one current storage address or the batches under a named parent."""
+        if not source:
+            return item["spots"]
+        try:
+            ids = self.descendants(self.lookup_place(source))
+        except Problem:
+            return []
+        return [spot for spot in item["spots"] if spot["at"] in ids]
+
+    def low_stock(self):
+        items = sorted(
+            (item for item in self.items.values() if is_low(item)),
+            key=lambda item: key(item["name"]),
+        )
+        if not items:
+            return "No tracked items are low."
+        lines = [amount(item, stock_total(item)) for item in items[:10]]
+        extra = f" Plus {len(items) - 10} more." if len(items) > 10 else ""
+        return f"Low stock. You have {spoken(lines)} left." + extra
+
     def describe(self, item):
         title = item["name"]
         spots = item["spots"]
@@ -627,6 +673,19 @@ class Inventory:
             home = f", usually in {self.say(s['home'])}" if s["at"] != s["home"] else ""
             return self.say(s["at"]) + home
 
+        if item.get("consumable"):
+            total = stock_total(item)
+            if total == 0:
+                homes = spoken(self.say(p["home"]) for p in spots)
+                return f"You're out of {title}. Usual storage is in {homes}."
+            if total is not None:
+                parts = spoken(f"{p['qty']} in {spot(p)}" for p in spots if p["qty"])
+                locations = (
+                    f"in {spot(spots[0])}" if len(spots) == 1 else f"in total, {parts}"
+                )
+                return f"You have {amount(item, total)} {locations}." + (
+                    " Stock is low." if is_low(item) else ""
+                )
         if len(spots) == 1 and spots[0]["qty"] is not None:
             return f"I have {spots[0]['qty']} {title} in {spot(spots[0])}."
         if any(p["qty"] is not None for p in spots):
@@ -684,7 +743,7 @@ class Inventory:
         titles = [
             i["name"]
             for i in self.items.values()
-            if any(s["at"] in ids for s in i["spots"])
+            if any(s["at"] in ids and s["qty"] != 0 for s in i["spots"])
         ]
         if not titles:
             return f"Nothing's recorded in {self.say(pid)}."
@@ -696,6 +755,8 @@ class Inventory:
         lines, unassigned = [], []
         for item in self.items.values():
             for s in item["spots"]:
+                if s["qty"] == 0:
+                    continue
                 if self.places[s["home"]].get("catch_all"):
                     unassigned.append(f"{item['name']} in {self.say(s['at'])}")
                 elif s["at"] != s["home"]:

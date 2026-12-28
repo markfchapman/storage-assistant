@@ -18,6 +18,7 @@ from homeassistant.helpers import llm as llm_helpers
 from homeassistant.setup import async_setup_component
 
 from custom_components.storage_assistant.config_flow import schema
+from custom_components.storage_assistant.stock_alerts import shopping_entity
 
 
 @pytest.mark.asyncio
@@ -302,6 +303,7 @@ async def test_config_flow_and_agent(tmp_path, monkeypatch):
             "Workshop, top drawer"
             in (await speak("Find keys")).response.speech["plain"]["speech"]
         )
+        await check_consumables(hass, entry, ai_context)
         unloaded = entry.runtime_data
         assert await hass.config_entries.async_unload(entry.entry_id)
         revision = unloaded.data["revision"]
@@ -310,3 +312,105 @@ async def test_config_flow_and_agent(tmp_path, monkeypatch):
         assert unloaded.data["revision"] == revision
     finally:
         await hass.async_stop()
+
+
+async def check_consumables(hass, entry, context):
+    """Exercise the real HA tool API, sensor and built-in Shopping List."""
+    manager = entry.runtime_data
+    sensor = "sensor.storage_assistant_low_stock"
+    assert hass.states.is_state(sensor, "0")
+    assert shopping_entity(hass) is None
+    pid = next(iter(manager.data["places"]))
+    fields = dict(
+        kind="items",
+        name="AA batteries",
+        consumable=True,
+        minimum=2,
+        spots=[{"at": pid, "home": pid, "qty": 5}],
+    )
+    await manager.edit("save", fields, "panel", manager.data["revision"])
+    manager.options = {
+        "fallback": context.agent_id,
+        "allow_quantity": True,
+        "allow_lookup": True,
+    }
+    api = await llm_helpers.async_get_api(hass, llm_helpers.LLM_API_ASSIST, context)
+
+    async def adjust(operation, quantity):
+        result = await api.async_call_tool(
+            llm_helpers.ToolInput(
+                tool_name="storage_assistant__adjust_stock",
+                tool_args={
+                    "operation": operation,
+                    "quantity": quantity,
+                    "item": "AA batteries",
+                },
+            )
+        )
+        assert not result.error and result.data["changed"], result
+        await hass.async_block_till_done()
+
+    await adjust("use", 5)
+    assert hass.states.is_state(sensor, "1")
+    assert "batteries" not in str(hass.states.get(sensor).attributes)
+    await adjust("restock", 8)
+    assert hass.states.is_state(sensor, "0")
+    flow = hass.config_entries.flow
+    form = await flow.async_init("shopping_list", context={"source": "user"})
+    shopping = await flow.async_configure(form["flow_id"], user_input={})
+    assert shopping["type"] == "create_entry"
+    await hass.async_block_till_done()
+    entity = shopping_entity(hass)
+    assert entity and hass.states.is_state(entity, "0")
+    await adjust("use", 6)
+    assert hass.states.is_state(entity, "0")
+    iid = next(
+        k for k, v in manager.data["items"].items() if v["name"] == "AA batteries"
+    )
+    fields.update(
+        identifier=iid,
+        shopping=True,
+        notify=True,
+        spots=manager.data["items"][iid]["spots"],
+    )
+    notifications = []
+    hass.bus.async_listen(
+        "call_service",
+        lambda event: (
+            notifications.append(event.data)
+            if event.data["domain"] == "persistent_notification"
+            else None
+        ),
+    )
+    await manager.edit("save", fields, "panel", manager.data["revision"])
+    await hass.async_block_till_done()
+    assert hass.states.is_state(entity, "1")
+    assert notifications[-1]["service"] == "create"
+    await adjust("use", 2)
+    assert hass.states.is_state(entity, "1")
+    await adjust("restock", 4)
+    assert notifications[-1]["service"] == "dismiss"
+    assert hass.states.is_state(entity, "1")
+    await adjust("use", 3)
+    assert hass.states.is_state(entity, "1")  # Original entry is still pending
+    response = await hass.services.async_call(
+        "todo", "get_items", {"entity_id": entity}, blocking=True, return_response=True
+    )
+    assert [r["summary"] for r in response[entity]["items"]] == ["AA batteries"]
+    await hass.services.async_call(
+        "todo",
+        "update_item",
+        {"entity_id": entity, "item": "AA batteries", "status": "completed"},
+        blocking=True,
+    )
+    await adjust("use", 1)
+    assert hass.states.is_state(entity, "0")  # Still low, respect the check mark
+    await adjust("restock", 6)
+    await adjust("use", 4)
+    assert hass.states.is_state(entity, "1")
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.is_state(sensor, "1")
+    assert hass.states.is_state(entity, "1")
+    assert not manager.listeners
+    assert entry.runtime_data.data["items"][iid]["spots"][0]["qty"] == 2
