@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Mark Chapman
+# SPDX-License-Identifier: Apache-2.0
 """Storage Assistant for Home Assistant."""
 
 from pathlib import Path

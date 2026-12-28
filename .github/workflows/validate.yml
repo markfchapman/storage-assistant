@@ -25,5 +25,3 @@ jobs:
       - uses: hacs/action@main
         with:
           category: integration
-          # Default catalogue submissions require an OSI licence. This is a custom repository.
-          ignore: license

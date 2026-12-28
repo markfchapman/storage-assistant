@@ -10,6 +10,7 @@ DIST = ROOT / "dist"
 SOURCE = (
     ".github/workflows/validate.yml",
     ".gitignore",
+    "LICENSE",
     "README.md",
     "docs/inventory.png",
     "hacs.json",
@@ -20,6 +21,12 @@ SOURCE = (
 
 
 def build():
+    # Marketplace installs only the component directory, so it needs its own copy.
+    license_file = COMPONENT / "LICENSE"
+    if license_file.read_text(encoding="utf-8") != (ROOT / "LICENSE").read_text(
+        encoding="utf-8"
+    ):
+        raise ValueError("The component LICENSE must match the repository LICENSE.")
     manifest = json.loads((COMPONENT / "manifest.json").read_text())
     version = manifest["version"]
     files = sorted(
@@ -27,6 +34,7 @@ def build():
         for p in COMPONENT.rglob("*")
         if p.is_file() and p.suffix in {".py", ".json", ".js", ".yaml", ".png"}
     )
+    files.append(license_file)
     DIST.mkdir(exist_ok=True)
     for suffix in ("", "-source"):
         archive = DIST / f"storage-assistant-{version}{suffix}.zip"

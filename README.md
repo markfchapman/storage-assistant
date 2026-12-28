@@ -1,8 +1,10 @@
 # Storage Assistant
 
+[![Licence Apache 2.0](https://img.shields.io/badge/licence-Apache%202.0-blue.svg)](LICENSE)
+
 Remember where you put things with Home Assistant Assist. Say **“Store resistors in Kallax drawer D1”** and later **“Find resistors.”** A single household inventory holds locations, quantities, photos and recent changes on your Home Assistant server.
 
-**Version 0.2.0** · English · Home Assistant Core 2026.12 or newer · Tested with Core 2026.12.3
+**Version 0.2.1** · English · Home Assistant Core 2026.12 or newer · Tested with Core 2026.12.3
 
 ![Storage Assistant in dark mode showing rooms and storage locations](docs/inventory.png)
 
@@ -17,7 +19,7 @@ To [add the repository manually](https://www.home-assistant.io/integrations/mark
 3. Paste `https://github.com/markfchapman/storage-assistant` into **GitHub link** and select **Add**. If asked for the type, select **Integration**.
 4. Open **Storage Assistant**, select **Install**, review the version, and confirm. Restart Home Assistant if prompted.
 
-Already installed? When **Storage Assistant** appears under **Settings → Updates**, install the update, restart Home Assistant and reload the sidebar in your browser.
+Already installed? Open **Marketplace → Installed → Storage Assistant**. Select **⋮ → Refresh information** to check for a new release. Choose **Update** when available, restart Home Assistant and refresh your browser.
 
 ## Set up Assist
 
@@ -30,7 +32,7 @@ If Home Assistant handles a phrase before it reaches Storage Assistant, check yo
 
 ## Manual installation
 
-Download the installation ZIP named `storage-assistant-0.2.0.zip` from the [release page](https://github.com/markfchapman/storage-assistant/releases/latest) and extract it into your Home Assistant configuration directory. Check that `/config/custom_components/storage_assistant/manifest.json` exists. Restart Home Assistant and follow the setup steps above. Back up your configuration before replacing an existing installation.
+Download the installation ZIP named `storage-assistant-0.2.1.zip` from the [release page](https://github.com/markfchapman/storage-assistant/releases/latest) and extract it into your Home Assistant configuration directory. Check that `/config/custom_components/storage_assistant/manifest.json` exists. Restart Home Assistant and follow the setup steps above. Back up your configuration before replacing an existing installation.
 
 ## Rooms and locations
 
@@ -128,3 +130,9 @@ Photos are optional. The browser makes a small JPEG locally and the inventory st
 ## Development
 
 Use Python 3.14.2 or newer in the 3.14 series, with an isolated environment. Install `requirements-test.txt` and run `python -m pytest -q`, `ruff check custom_components tests` and `node --check custom_components/storage_assistant/panel.js`. The boot test uses a temporary Home Assistant configuration with the HTTP listener disabled. It covers the configuration flow, agent, inventory persistence, tool discovery and reload. The tests exercise transcribed sentences without a microphone, cloud API or speaker. Run `python tools/package.py` to create the local installation and source archives.
+
+## Licence
+
+Copyright © 2026 Mark Chapman.
+
+Storage Assistant is licensed under the [Apache License, Version 2.0](LICENSE). Marketplace and manual installations include a copy in `custom_components/storage_assistant/LICENSE`.
