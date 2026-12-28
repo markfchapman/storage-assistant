@@ -15,6 +15,7 @@ SOURCE = (
     "docs/aliases.png",
     "docs/compartments.png",
     "docs/catch-all.png",
+    "docs/guide.md",
     "docs/inventory.png",
     "docs/quick-setup.png",
     "docs/labels.png",

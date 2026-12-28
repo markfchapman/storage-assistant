@@ -14,5 +14,3 @@ command:
       example: kitchen
       selector:
         text:
-  response:
-    optional: false

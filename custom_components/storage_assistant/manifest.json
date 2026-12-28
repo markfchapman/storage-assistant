@@ -4,11 +4,11 @@
   "categories": ["ai_voice.voice_assistants", "productivity_information"],
   "codeowners": ["@markfchapman"],
   "config_flow": true,
-  "dependencies": ["conversation", "panel_custom"],
+  "dependencies": ["conversation", "http", "panel_custom"],
   "documentation": "https://github.com/markfchapman/storage-assistant",
   "integration_type": "service",
   "iot_class": "local_push",
   "issue_tracker": "https://github.com/markfchapman/storage-assistant/issues",
   "single_config_entry": true,
-  "version": "0.13.0"
+  "version": "0.13.1"
 }

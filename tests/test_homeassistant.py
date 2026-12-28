@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock
 import pytest
 from homeassistant import config_entries, loader
 from homeassistant.components import conversation
-from homeassistant.core import Context, HomeAssistant
+from homeassistant.core import Context, HomeAssistant, SupportsResponse
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
@@ -65,6 +65,9 @@ async def test_agent(tmp_path, monkeypatch):
         }
         assert all(not config_flow.schema(hass, {})({})[k] for k in AI_PERMISSIONS)
         assert await component.async_setup_entry(hass, entry)
+        assert (
+            hass.services.supports_response(DOMAIN, "command") is SupportsResponse.ONLY
+        )
         ctx = Context()
         result = await hass.services.async_call(
             DOMAIN,
@@ -75,6 +78,7 @@ async def test_agent(tmp_path, monkeypatch):
             context=ctx,
         )
         assert "shed" in result["speech"]
+        assert result["continue_conversation"] is False
         agent = StorageAgent(entry)
         agent.hass = hass
         agent.entity_id = "conversation.storage_assistant"

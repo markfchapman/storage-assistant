@@ -11,11 +11,14 @@ from homeassistant.const import Platform
 from homeassistant.core import SupportsResponse, callback
 from homeassistant.exceptions import ServiceValidationError, Unauthorized
 from homeassistant.helpers import area_registry as ar
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN, HOUSEHOLD_SCANS, PANEL, TITLE, VERSION
 from .inventory import Inventory, Problem
 from .manager import Manager
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 ASSETS = "/storage_assistant_assets"
 MODULE = f"{ASSETS}/panel.js"
