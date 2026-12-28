@@ -12,6 +12,7 @@ SOURCE = (
     ".gitignore",
     "LICENSE",
     "README.md",
+    "docs/compartments.png",
     "docs/inventory.png",
     "hacs.json",
     "pyproject.toml",

@@ -4,6 +4,7 @@ import re
 from dataclasses import dataclass, field
 
 from .inventory import (
+    NUMBERS,
     Ambiguous,
     Inventory,
     Problem,
@@ -60,7 +61,9 @@ def split_location(raw, inv):
         return m[1], m[2]
     if m := match(r"(.+?) (under|above|behind|next to) (.+)", raw):
         return m[1], m[2] + " " + m[3]
-    if m := match(r"(.+?) ((?:(?:ikea )?kal+ax+|drawer|cupboard|shelf|box) .+)", raw):
+    if m := match(
+        r"(.+?) ((?:(?:ikea )?kal+ax+|drawer|cupboard|shelf|box|compartment) .+)", raw
+    ):
         return m[1], m[2]
     if m := match(
         r"(.+?) ([a-z]\s?(?:\d+|one|two|three|four|five|six|seven|eight|nine))", raw
@@ -149,7 +152,9 @@ class Dialogue:
             old = self.inv.places[s.last_at]
             corrected = location(m[1])
             if match(r"[a-z]\d+", corrected) and (
-                prefix := match(r"(drawer|cupboard|shelf|box) .+", old["name"])
+                prefix := match(
+                    r"(drawer|cupboard|shelf|box|compartment) .+", old["name"]
+                )
             ):
                 corrected = prefix[1] + " " + corrected
             return self.run(
@@ -205,15 +210,17 @@ class Dialogue:
             if not s.target:
                 return self.select(text)
             if m := match(
-                r"(?:next (?:drawer|location|box|shelf|cupboard)|switch to|now in)[, ]+(.+)",
+                r"(?:next (?:drawer|location|box|shelf|cupboard|compartment)|switch to|now in)[, ]+(.+)",
                 text,
             ):
                 target = m[1]
-                prefix = match(r"next (drawer|shelf|cupboard|box)[, ]+.+", text)
+                prefix = match(
+                    r"next (drawer|shelf|cupboard|box|compartment)[, ]+.+", text
+                )
                 if prefix and match(r"[a-z]?\d+", location(target)):
                     target = prefix[1] + " " + target
                 return self.select(target, sibling=True)
-            if match(r"next(?: drawer| location)?", text):
+            if match(r"next(?: drawer| compartment| location)?", text):
                 s.target = ""
                 return Reply("Which location next?", True)
         if match(
@@ -261,6 +268,25 @@ class Dialogue:
                 if needle in key(event["text"]):
                     return self.respond(f"{event['at'][:10]}. {event['text']}")
             return self.respond("No recent changes found for that item.")
+        if m := match(
+            r"(?:create|define|add) (?:a |an )?(\w+)(?: by | *[x×] *)(\w+) "
+            r"((?:ikea )?kal+ax+(?: unit)?(?: (?:in|inside|within) .+)?)",
+            text,
+        ):
+
+            def dimension(value):
+                return int(value) if value.isdecimal() else NUMBERS.get(key(value), 0)
+
+            pid = self.inv.resolve(m[3], create=True)
+            added = self.inv.add_grid(pid, dimension(m[1]), dimension(m[2]))
+            where = self.inv.say(pid)
+            if not added:
+                return self.respond(f"Those compartments already exist in {where}.")
+            message = (
+                f"Added {added} compartment{'s' if added != 1 else ''} in {where}."
+            )
+            self.changes.append(message)
+            return self.respond(message)
         if m := match(
             r"(?:create|define|add) (?:a )?(?:storage )?location (?:called |named )?(.+)",
             text,
@@ -341,7 +367,11 @@ class Dialogue:
         s = self.s
         old = len(self.inv.places)
         parent = None
-        if sibling and s.target and match(r"(drawer|shelf|box|cupboard) .+", text):
+        if (
+            sibling
+            and s.target
+            and match(r"(drawer|shelf|box|cupboard|compartment) .+", text)
+        ):
             parent = self.inv.places[s.target]["parent"]
         if not parent and s.room:
             parent = self.inv.resolve(s.room, create=True)
@@ -460,7 +490,8 @@ class Dialogue:
             parent = None
             # D2 following D1 means a sibling when the cabinet is unambiguous.
             if spots and match(
-                r"(?:(?:drawer|cupboard|shelf|box) )?[a-z]\d+", location(r.destination)
+                r"(?:(?:drawer|cupboard|shelf|box|compartment) )?[a-z]\d+",
+                location(r.destination),
             ):
                 parents = {
                     inv.places[p["at"]]["parent"] for p in ([spot] if spot else spots)

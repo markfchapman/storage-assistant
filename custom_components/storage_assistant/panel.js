@@ -141,6 +141,34 @@ main{margin-top:16px}.hero{padding:20px}.art{display:none}.bar .search{width:100
 header{gap:7px;font-size:16px;padding:8px}header button{padding:7px}header svg{width:28px}.hero .row{font-size:13px}
 dialog{padding:16px}#form .row:last-child{gap:4px}#form .row:last-child button{padding:9px}
 }
+.branch{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:13px 16px;background:var(--subtle);border-bottom:1px solid var(--line)}
+.trail{display:flex;align-items:center;gap:5px;flex-wrap:wrap;flex:1;min-width:200px;overflow-wrap:anywhere}
+.trail button{color:var(--accent-ink);padding:6px;text-decoration:underline;text-underline-offset:3px}
+.trail strong{padding:6px;font-size:17px}
+.trail ha-icon{--mdc-icon-size:17px;color:var(--muted)}
+.branch button{font-size:14px}
+.group{padding:12px 22px;background:var(--subtle);color:var(--muted);font-size:13px;font-weight:650}
+.branch+.group{background:var(--surface)}
+.place{grid-template-columns:minmax(0,1fr) auto 22px}
+.place .title{min-width:0}
+.place .detail{text-align:right;color:var(--muted);font-size:14px}
+.place:focus-visible{outline-offset:-3px}
+.shelf{display:grid;grid-template-columns:repeat(var(--columns),minmax(82px,1fr));gap:9px;padding:4px 20px 20px;overflow:auto}
+.slot{display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-height:82px;background:var(--subtle);border:1px solid var(--line);padding:12px 14px;text-align:left}
+.slot.full{background:var(--tint);border-color:color-mix(in srgb,var(--accent) 40%,var(--line))}
+.slot:hover{border-color:var(--accent)}
+.slot strong{font-size:18px;letter-spacing:-.5px}
+.slot.full strong{color:var(--accent-ink)}
+.slot span{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:100%;font-size:14px;font-weight:450}
+.slot:not(.full) span{color:var(--muted)}
+@media(max-width:780px){
+.branch{padding:10px;gap:4px}.branch button{padding:8px;font-size:13px}.trail{flex-basis:100%;gap:0}
+.place{grid-template-columns:minmax(0,1fr) 20px}.place .detail{grid-column:1;margin-left:54px;text-align:left}
+.shelf{padding:4px 10px 14px;gap:6px;grid-template-columns:repeat(var(--columns),minmax(62px,1fr))}
+.slot{padding:8px;min-height:66px}.slot span{font-size:12px;white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.slot{justify-content:flex-start}
+#tools #scope{min-width:84px;flex:1;max-width:50%}.group{padding:10px 14px}
+}
 `;
 
 class StoragePanel extends HTMLElement {
@@ -195,8 +223,11 @@ class StoragePanel extends HTMLElement {
     this.$("#list").onclick=e=>{
       const button=e.target.closest("button");
       if(!button)return;
-      const {id,create}=button.dataset;
-      if(create)this.editor(create);
+      const {id,create,open,view,item}=button.dataset;
+      if(open!==undefined)this.changeTab("places",open);
+      else if(view)this.changeTab("items",view);
+      else if(item)this.editor("items",item);
+      else if(create)this.editor(create,null,this.scope);
       else if(id)this.editor(this.tab,id);
     };
   }
@@ -252,6 +283,8 @@ class StoragePanel extends HTMLElement {
     this.tab=tab;this.scope=scope;
     this.$("#q").value=this.query="";
     this.draw();
+    if(this.$(".bar").getBoundingClientRect().top<this.getBoundingClientRect().top)
+      this.$(".bar").scrollIntoView({block:"start"});
   }
   path(id){
     const parts=[];
@@ -270,7 +303,6 @@ class StoragePanel extends HTMLElement {
     if(!this.data)return;
     const {items,places}=this.data;
     if(this.scope && this.scope!=="away" && !places[this.scope])this.scope="";
-    if(this.tab==="places" && !places[this.scope]?.area_id)this.scope="";
     const n=Object.keys(items).length;
     const rooms=Object.keys(places).filter(id=>places[id].area_id);
     const m=Object.keys(places).length-rooms.length;
@@ -282,19 +314,22 @@ class StoragePanel extends HTMLElement {
       b.classList.toggle("active",b.dataset.tab===this.tab);
       b.setAttribute("aria-pressed",b.dataset.tab===this.tab);
     });
-    this.$("#q").placeholder={items:"Search items or locations",places:"Search locations",history:"Search changes"}[this.tab];
+    this.$("#q").placeholder={items:"Search items or locations",places:"Search locations and items",history:"Search changes"}[this.tab];
     const isItem=this.tab==="items";
     const roomChoices=this.paths.filter(([id])=>places[id].area_id).map(([id,title])=>
       `<option value="${esc(id)}">${esc(title)}</option>`).join("");
     this.$("#tools").innerHTML=this.tab==="history"?"":`
       ${isItem?`<select id="scope" aria-label="Filter by location"><option value="">All locations</option>
       <option value="away">To put away</option>${this.options(this.scope)}</select>`:
-        rooms.length?`<select id="scope" aria-label="Filter by room"><option value="">All rooms</option>${roomChoices}</select>`:""}
-      <button id="create" class="primary">${glyph("plus")}Add ${isItem?"item":"location"}</button>`;
+        rooms.length?`<select id="scope" aria-label="Go to room"><option value="">All rooms</option>${roomChoices}</select>`:""}
+      <button id="create" class="primary">${glyph("plus")}Add ${isItem?"item":this.scope?"sublocation":"location"}</button>`;
     if(this.$("#create"))this.$("#create").onclick=()=>this.editor(this.tab,null,this.scope);
     if(this.$("#scope")){
-      this.$("#scope").value=this.scope;
-      this.$("#scope").onchange=e=>{this.scope=e.target.value;this.drawList()};
+      this.$("#scope").value=isItem?this.scope:rooms.find(id=>this.contains(this.scope,id))||"";
+      this.$("#scope").onchange=e=>{
+        if(!isItem)this.changeTab("places",e.target.value);
+        else{this.scope=e.target.value;this.drawList()}
+      };
     }
     this.drawList();
   }
@@ -302,9 +337,110 @@ class StoragePanel extends HTMLElement {
     return item.photo?`<img alt="" class="thumb" src="${esc(item.photo)}">`:
       `<span class="thumb ${peach?"peach":""}">${glyph(icon)}</span>`;
   }
+  drawPlaces(){
+    const {places,items}=this.data;
+    const here=this.scope;
+    const search=this.query;
+    const match=values=>values.join(" ").toLowerCase().includes(search);
+    const number=(n,unit)=>n+" "+unit+(n===1?"":"s");
+    const open=(id,body,cls="record place")=>
+      `<button class="${cls}" data-open="${esc(id)}">${body}</button>`;
+    const group=title=>`<div class="group">${esc(title)}</div>`;
+    const parents=[];
+    for(let id=here;id;id=places[id].parent)parents.unshift(id);
+    let html="";
+    if(here){
+      const crumbs=parents.map(id=>glyph("chevron-right")+(id===here?
+        `<strong aria-current="location">${esc(places[id].name)}</strong>`:open(id,esc(places[id].name),""))).join("");
+      html=`<div class="branch"><div class="trail" aria-label="Location path">${open("","Home","")}${crumbs}</div>
+        <button data-id="${esc(here)}">${glyph("pencil-outline")}Edit</button>
+        <button data-view="${esc(here)}">View all items</button>
+        <button class="secondary" data-create="items">${glyph("plus")}Add item</button></div>`;
+    }
+
+    // Index current contents once. Count an item stored in two compartments only once per room.
+    const children=new Map(), contents=new Map();
+    for(const [id] of this.paths){
+      const parent=places[id].parent||"";
+      if(!children.has(parent))children.set(parent,[]);
+      children.get(parent).push(id);
+    }
+    const direct=[];
+    for(const [id,item] of Object.entries(items).sort((a,b)=>a[1].name.localeCompare(b[1].name))){
+      const visible=[];
+      for(const spot of item.spots){
+        for(let p=spot.at;p;p=places[p].parent){
+          if(!contents.has(p))contents.set(p,new Set());
+          contents.get(p).add(item.name);
+        }
+        if(search?(!here||this.contains(spot.at,here)):spot.at===here)visible.push(spot);
+      }
+      if(!visible.length||!match([item.name,...item.aliases]))continue;
+      const detail=visible.map(s=>[search?this.path(s.at):"",s.qty==null?"":"× "+s.qty].filter(Boolean).join(" ")).join(" · ");
+      direct.push(`<button class="record place" data-item="${esc(id)}">
+        <span class="title">${this.thumbnail(item,"package-variant-closed")}${esc(item.name)}</span>
+        <span class="detail">${esc(detail)}</span>${glyph("chevron-right")}</button>`);
+    }
+    const ids=search?this.paths.filter(([id,path])=>id!==here && (!here||this.contains(id,here)) &&
+      match([path,...places[id].aliases,...(places[id].area_aliases||[])])).map(([id])=>id):(children.get(here)||[]);
+    const row=id=>{
+      const p=places[id], count=contents.get(id)?.size||0, sub=children.get(id)?.length||0;
+      const preview=search?this.path(p.parent):(children.get(id)||[]).slice(0,3).map(k=>places[k].name).join(" · ")+(sub>3?" …":"");
+      const label=[sub?number(sub,"location"):"",count?number(count,"item"):sub?"":"Empty"].filter(Boolean).join(" · ");
+      return open(id,`<span class="title">${this.thumbnail(p,p.area_id?"home-outline":"archive-outline")}
+        <span>${esc(p.name)}${preview?`<span class="sub">${esc(preview)}</span>`:""}</span></span>
+        <span class="detail">${label}</span>${glyph("chevron-right")}`);
+    };
+    if(!here&&!search){
+      const rooms=ids.filter(id=>places[id].area_id), other=ids.filter(id=>!places[id].area_id);
+      if(rooms.length)html+=group("Home Assistant rooms")+rooms.map(row).join("");
+      if(other.length)html+=group(rooms.length?"Other locations":"Locations")+other.map(row).join("");
+    }else{
+      // Derive a rectangular shelf from the labels, including grids saved by older versions.
+      const cells=new Map();
+      let rows=0,columns=0;
+      if(!search)for(const id of ids){
+        const p=places[id], pattern=/^(?:(?:drawer|cupboard|shelf|box|compartment) )?([A-Z])([1-9]\d?)$/i;
+        const m=pattern.exec(p.name)||pattern.exec(p.aliases.find(a=>pattern.test(a))||"");
+        if(!m)continue;
+        const r=m[1].toUpperCase().charCodeAt(0)-64, c=Number(m[2]);
+        const code=m[1].toUpperCase()+c;
+        if(c>26||cells.has(code)){cells.clear();break}
+        rows=Math.max(rows,r);columns=Math.max(columns,c);
+        cells.set(code,id);
+      }
+      const drawn=new Set();
+      if(cells.size>1 && cells.size===rows*columns){
+        html+=group("Compartments · "+rows+" × "+columns)+`<div class="shelf" style="--columns:${columns}">`;
+        for(let r=0;r<rows;r++)for(let c=1;c<=columns;c++){
+          const code=String.fromCharCode(65+r)+c,id=cells.get(code);
+          const names=[...(contents.get(id)||[])];
+          const summary=names.length?names[0]+(names.length>1?" +"+(names.length-1):""):children.has(id)?number(children.get(id).length,"location"):"Empty";
+          html+=open(id,`<strong>${code}</strong><span title="${esc(names.join(", "))}">${esc(summary)}</span>`,
+            "slot"+(names.length||children.has(id)?" full":""));
+          drawn.add(id);
+        }
+        html+="</div>";
+      }
+      const rest=ids.filter(id=>!drawn.has(id));
+      if(rest.length)html+=group(search?"Matching locations":"Sublocations")+rest.map(row).join("");
+    }
+    if(direct.length)html+=group(search?"Matching items":"Stored here")+direct.join("");
+    if(!ids.length&&!direct.length){
+      html+=search?`<div class="empty"><h2>No matches</h2><p>Try another name or choose a different room.</p></div>`:
+        `<div class="empty">${this.thumbnail({},"archive-outline")}<h2>${here?"Nothing stored here yet":"Add a location"}</h2>
+        <p>${here?"Add an item here, or create a location inside "+esc(places[here].name)+".":"Home Assistant rooms appear here automatically."}</p>
+        <button class="secondary" data-create="${here?"items":"places"}">${glyph("plus")}${here?"Add item here":"Add location"}</button></div>`;
+    }
+    this.$("#list").innerHTML=html;
+    const total=search?direct.length:here?contents.get(here)?.size||0:Object.keys(items).length;
+    this.$("#size").textContent=[number(ids.length,"location"),number(total,"item")+(search?"":" in total")].join(" · ");
+  }
+
   drawList(){
     if(!this.data)return;
-    const {items,places,history}=this.data;
+    if(this.tab==="places")return this.drawPlaces();
+    const {items,history}=this.data;
     const search=s=>s.toLowerCase().includes(this.query);
     const heading=labels=>`<div class="head">${labels.map(l=>`<span>${l}</span>`).join("")}</div>`;
     let rows=[],head="";
@@ -323,18 +459,6 @@ class StoragePanel extends HTMLElement {
           ${lines(i.spots,p=>p.at===p.home?`<small>At home</small>`:`<span class="flag">${esc(this.path(p.home))}</span>`)}
           ${glyph("chevron-right")}</button>`);
       }
-    } else if(this.tab==="places"){
-      head=heading(["Location","Inside","Contents"]);
-      for(const [id,path] of this.paths){
-        const p=places[id];
-        if(this.scope && !this.contains(id,this.scope))continue;
-        if(!search([path,...p.aliases,...(p.area_aliases||[])].join(" ")))continue;
-        const count=Object.values(items).filter(i=>i.spots.some(s=>this.contains(s.at,id))).length;
-        rows.push(`<button class="record" data-id="${esc(id)}">
-          <span class="title">${this.thumbnail(p,p.area_id?"home-outline":"archive-outline")}<span>${esc(p.name)}${p.area_id?`<span class="sub">Home Assistant room</span>`:""}</span></span>
-          <span class="cell">${esc(this.path(p.parent)||"Home")}</span>
-          <span class="cell muted">${count?count+(count===1?" item":" items"):"Empty"}</span>${glyph("chevron-right")}</button>`);
-      }
     }else{
       rows=history.filter(e=>search(e.text)).map(e=>`<div class="event">${this.thumbnail({},"history")}
         <div>${esc(e.text)}<span class="sub">${esc(new Date(e.at).toLocaleString())}</span></div></div>`);
@@ -342,7 +466,7 @@ class StoragePanel extends HTMLElement {
     let empty=`<h2>No matches</h2><p>Try a different search or location.</p>`;
     if(!this.query && !this.scope){
       if(this.tab==="history")empty=`<h2>No changes yet</h2><p>Your most recent 200 changes will appear here.</p>`;
-      else empty=`<h2>${this.tab==="places"?"Where do you keep things?":"Remember your first item"}</h2>
+      else empty=`<h2>Remember your first item</h2>
         <p>Try saying “Store batteries in the kitchen drawer” to Assist. It can create the location as you go.</p>
         <button class="secondary" data-create="places">${glyph("plus")}Add a location</button>`;
     }else if(this.scope==="away"&&!this.query)empty=`<h2>Everything is home</h2><p>No items need putting away.</p>`;
@@ -353,7 +477,8 @@ class StoragePanel extends HTMLElement {
   guide(){
     const form=this.$("#form");
     const phrases=[
-      ["Store resistors in Kallax drawer D1 in the office","Use a Home Assistant room and create storage locations inside it."],
+      ["Create a four by four Kallax unit in the office","Create a shelving unit with 16 compartments, A1 to D4."],
+      ["Store resistors in compartment D1 of the Kallax in the office","Put an item inside a compartment in a Home Assistant room."],
       ["Store resistors in drawer D2","Say “move” to change the home or “add” to keep both."],
       ["Find resistors","Hear each current location and any different usual home."],
       ["Take the multimeter to the office","Record a temporary location."],
@@ -394,12 +519,12 @@ class StoragePanel extends HTMLElement {
       ${isItem?`<div id="spots"></div><button type="button" id="another">${glyph("plus")}Another location</button>`:
         `${room?"":`<label>Inside<select name="parent"><option value="">Home</option>${this.options(id?record.parent:parent,id)}</select></label>`}
         ${id?`<div class="row nested"><button type="button" id="child" class="secondary">${glyph("plus")}Add location here</button>
-          <button type="button" id="contents">${glyph("magnify")}View contents</button></div>`:`
-          <details><summary>Create labelled compartments</summary>
+          <button type="button" id="contents">${glyph("magnify")}View contents</button></div>`:""}
+        ${room?"":`<details><summary>${id?"Add missing compartments":"Create labelled compartments"}</summary>
           <div class="row grid">
           <label>Rows (A–Z)<input class="field" name="rows" type="number" min="1" max="26" placeholder="4"></label>
           <label>Columns (1–26)<input class="field" name="columns" type="number" min="1" max="26" placeholder="4"></label>
-          </div><small>For a shelving unit or cabinet. Four rows and four columns creates A1 to D4.</small></details>`}`}
+          </div><small>For a shelving unit or cabinet. Four rows and four columns create A1 to D4. Existing compartments and their contents are kept.</small></details>`}`}
       <div class="photo"><span id="photo"></span><input id="upload" type="file" accept="image/*" hidden>
       <button type="button" class="secondary" id="choose">${glyph("camera-outline")}Photo</button>
       <button type="button" id="remove-photo">Remove photo</button></div>
@@ -458,8 +583,17 @@ class StoragePanel extends HTMLElement {
     const apply=async(action,fields)=>{
       submit.disabled=true;
       try{
+        const previous=this.data.places;
         const res=await this.request(action,{fields,revision});
-        close();this.notify(res.speech);
+        close();
+        if(!isItem && this.tab==="places"){
+          if(action==="delete")this.changeTab("places",record.parent||"");
+          else if(!id){
+            const added=Object.keys(this.data.places).find(k=>!previous[k] && (this.data.places[k].parent||"")===(fields.parent||""));
+            if(added)this.changeTab("places",added);
+          }else if(fields.rows)this.changeTab("places",id);
+        }
+        this.notify(res.speech);
       }catch(e){error.textContent=e.message||"Could not save changes"}
       finally{submit.disabled=false}
     };

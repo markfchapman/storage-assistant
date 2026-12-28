@@ -4,7 +4,7 @@
 
 Remember where you put things with Home Assistant Assist. Say **“Store resistors in Kallax drawer D1”** and later **“Find resistors.”** A single household inventory holds locations, quantities, photos and recent changes on your Home Assistant server.
 
-**Version 0.2.1** · English · Home Assistant Core 2026.12 or newer · Tested with Core 2026.12.3
+**Version 0.3.0** · English · Home Assistant Core 2026.12 or newer · Tested with Core 2026.12.3
 
 ![Storage Assistant in dark mode showing rooms and storage locations](docs/inventory.png)
 
@@ -32,15 +32,32 @@ If Home Assistant handles a phrase before it reaches Storage Assistant, check yo
 
 ## Manual installation
 
-Download the installation ZIP named `storage-assistant-0.2.1.zip` from the [release page](https://github.com/markfchapman/storage-assistant/releases/latest) and extract it into your Home Assistant configuration directory. Check that `/config/custom_components/storage_assistant/manifest.json` exists. Restart Home Assistant and follow the setup steps above. Back up your configuration before replacing an existing installation.
+Download the installation ZIP named `storage-assistant-0.3.0.zip` from the [release page](https://github.com/markfchapman/storage-assistant/releases/latest) and extract it into your Home Assistant configuration directory. Check that `/config/custom_components/storage_assistant/manifest.json` exists. Restart Home Assistant and follow the setup steps above. Back up your configuration before replacing an existing installation.
 
 ## Rooms and locations
 
-The **Locations** tab lists your Home Assistant areas as rooms. Select a room, then **Add location here** to create a cupboard or shelf inside it. Open the cupboard and repeat to add a drawer. For an existing cabinet, edit **Inside** to move it and all its contents into a room. Filter by room or choose **View contents** to see items anywhere inside it.
+Open **Storage Assistant → Locations** to browse the areas you already have in Home Assistant. Select a room to see the storage inside it. For example, **Office → IKEA Kallax unit → D1** opens the contents of compartment D1. Use the path above the contents to go back up a level. **View all items** includes everything in the locations below you.
 
-Try **“Store resistors in Kallax drawer D1 in the office.”** With an Office area, this creates **Office → IKEA Kallax → drawer D1** as needed. Ask **“Find resistors”** or **“What's in the office?”** Home Assistant area aliases work in spoken commands. You can keep the same drawer name in different rooms.
+### Set up a Kallax in the office
 
-Room names come from Home Assistant. Storage Assistant links a matching top-level location by name, ignoring case, and keeps its contents, photos and local aliases. Renaming a room in Home Assistant updates the paths automatically. If you delete an area, a room with stored items, usual homes, child locations or local details stays in the inventory as a local location. Empty rooms disappear. Adding storage locations never changes your Home Assistant areas.
+1. Open **Office → Add sublocation** and name it **Kallax unit**.
+2. Expand **Create labelled compartments**. Enter the number of rows and columns on your unit and save. A four-by-four unit has rows A to D and columns 1 to 4.
+3. Open a compartment and tap **Add item**. The selected compartment becomes the item's usual home.
+
+![Four by four Kallax in the Office, showing occupied and empty compartments](docs/compartments.png)
+
+You can do the same by voice.
+
+- “Create a four by four Kallax unit in the office.”
+- “Store resistors in compartment D1 of the Kallax in the office.”
+- “What's in compartment D1 in the Kallax in the office?”
+- “Find resistors.”
+
+The grid is optional. You can create individual locations as you go, or nest boxes and drawers inside compartments. A complete rectangle of labels starting at A1 appears as a grid. Other locations appear as a list.
+
+**Already have a Kallax?** Open it under **Other locations** or in its current room. Choose **Edit**, set **Inside** to **Office** and save. This moves the unit with its contents. Use **Edit → Add missing compartments** to fill in a grid without replacing existing drawers. Smaller dimensions never remove existing compartments.
+
+Room names and voice aliases come from Home Assistant. Storage Assistant links a matching top-level location by name, ignoring case, and keeps its contents, photos and local aliases. Renaming a room in Home Assistant updates the paths automatically. When you delete an area, a room with stored items, usual homes, child locations or local details stays under **Other locations**. Empty rooms disappear. Adding storage locations never changes your Home Assistant areas.
 
 The sidebar follows your active Home Assistant theme, including dark mode. You can switch themes without reloading the panel.
 

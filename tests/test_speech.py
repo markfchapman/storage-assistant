@@ -306,3 +306,59 @@ async def test_room_protection_and_detached_home(manager, say):
     assert "no recent" in (await say("Undo that")).text
     await say("Put keys back")
     assert "Kitchen" in (await say("Find keys")).text
+
+
+async def test_kallax_inside_home_assistant_room(manager, say):
+    await manager.sync_areas({"o": ("Office", ["Study"]), "g": ("Garage", [])})
+    result = await say("Create a four by four Kallax unit in the office")
+    assert "16 compartments" in result.text
+    await say("Store 6 resistors in compartment D one in the Kallax unit in the study")
+    await say("Store hard drives in Kallax cupboard A1 in Office")
+    assert "Office, IKEA Kallax unit, D1" in (await say("Find resistors")).text
+    assert "Office, IKEA Kallax unit, A1" in (await say("Find hard drives")).text
+    assert "resistors" in (await say("What's in Kallax compartment D1 in Office")).text
+    assert "hard drives" in (await say("What's in the office")).text
+    assert len(manager.data["places"]) == 19
+    before = deepcopy(manager.data)
+    assert "already" in (await say("Create a 4x4 Kallax in Office")).text
+    assert manager.data == before
+    assert "1 to 26" in (await say("Create a 27 by 1 Kallax in Garage")).text
+    assert manager.data == before
+    await say("Create a 2 by 2 Kallax unit in the garage")
+    await say("Store spanners in Kallax compartment A1 in Garage")
+    assert "include the room" in (await say("What's in compartment A1")).text
+    assert "spanners" in (await say("What's in A1 in Kallax in the Garage")).text
+    assert "spanners" not in (await say("What's in the office")).text
+
+
+async def test_add_grid_to_existing_cabinet(manager, say):
+    await manager.sync_areas({"o": ("Office", [])})
+    await say("Store keys in Kallax drawer A1 in Office")
+    inv = Inventory(manager.data)
+    office = inv.resolve("Office")
+    cabinet = inv.resolve("Kallax")
+    drawer = inv.resolve("drawer A1")
+    fields = dict(
+        kind="places",
+        name="Kallax",
+        identifier=cabinet,
+        parent=office,
+        rows=2,
+        columns=3,
+    )
+    await manager.edit("save", fields, "panel", manager.data["revision"])
+    inv = Inventory(manager.data)
+    assert len(inv.descendants(cabinet)) == 7
+    assert inv.resolve("A1", parent=cabinet) == drawer
+    assert inv.item("keys")["spots"][0]["at"] == drawer
+    assert (
+        "keys" in (await say("What's in compartment A1 of the Kallax in Office")).text
+    )
+    assert inv.resolve("B3 in Kallax in the office")
+    assert "Office, IKEA Kallax, drawer A1" in (await say("Find keys")).text
+    assert "Undone" in (await say("Undo that", "panel")).text
+    assert len(manager.data["places"]) == 3
+    assert "Office, IKEA Kallax, drawer A1" in (await say("Find keys")).text
+    await say("Store batteries in compartment A1 of the Kallax unit in Office")
+    assert Inventory(manager.data).item("batteries")["spots"][0]["at"] == drawer
+    assert len(manager.data["places"]) == 3

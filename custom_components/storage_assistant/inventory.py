@@ -93,6 +93,24 @@ def key(text: str) -> str:
     return clean(text).casefold()
 
 
+def cell_label(text: str) -> str:
+    """Use the same grid address for A1, drawer A1 and compartment A1."""
+    match = re.fullmatch(
+        r"(?:(?:drawer|cupboard|shelf|box|compartment) )?([a-z]\d+)", text
+    )
+    return match[1] if match else ""
+
+
+def short_match(target, cell, title, labels):
+    """Allow shorter spoken names while keeping exact names available."""
+    if cell:
+        return any(cell_label(label) == cell for label in labels)
+    if {target, title} == {"ikea kallax", "ikea kallax unit"}:
+        return True
+    prefix = r"^(?:drawer|cupboard|shelf|box|compartment) "
+    return re.sub(prefix, "", title) == target or re.sub(prefix, "", target) == title
+
+
 def item_key(text: str) -> str:
     text = key(text)
     if text.endswith("ies"):
@@ -201,16 +219,43 @@ class Inventory:
         title = location(title)
         if parent and parent not in self.places:
             raise Problem("I couldn't find the parent location.")
-        if parent and self.path(parent).count(" / ") >= 10:
-            raise Problem("That location is nested too deeply.")
         if any(
             p["parent"] == parent and key(title) in self.labels(p)
             for p in self.places.values()
         ):
             raise Problem("That location already exists here.")
+        return self._insert_place(title, parent)
+
+    def _insert_place(self, title, parent):
+        if parent and self.path(parent).count(" / ") >= 10:
+            raise Problem("That location is nested too deeply.")
         pid = new_id()
         self.places[pid] = {"name": title, "parent": parent, "aliases": []}
         return pid
+
+    def add_grid(self, pid, rows, columns):
+        """Fill missing cells without renaming or replacing an occupied drawer."""
+        if self.places[pid].get("area_id"):
+            raise Problem("Create a shelving unit inside the room first.")
+        if not 1 <= rows <= 26 or not 1 <= columns <= 26:
+            raise Problem("Use 1 to 26 rows and columns.")
+        existing = {}
+        for child_id, place in self.places.items():
+            if place["parent"] == pid:
+                for title in self.labels(place):
+                    if code := cell_label(title):
+                        existing.setdefault(code, set()).add(child_id)
+        added = 0
+        for row in range(rows):
+            for col in range(1, columns + 1):
+                label = f"{chr(65 + row)}{col}"
+                matches = existing.get(label.casefold(), ())
+                if len(matches) > 1:
+                    raise Problem(f"More than one compartment matches {label}.")
+                if not matches:
+                    self._insert_place(label, pid)
+                    added += 1
+        return added
 
     @staticmethod
     def labels(record):
@@ -225,27 +270,33 @@ class Inventory:
 
     def place_matches(self, text, parent=None):
         target = key(location(text))
+        cell = cell_label(target)
         full, short = [], []
         for pid, p in self.places.items():
             if parent and parent != p["parent"]:
                 continue
-            if target in self.labels(p):
+            labels = self.labels(p)
+            if target in labels:
                 full.append(pid)
-            elif re.fullmatch(
-                r"(?:drawer|cupboard|shelf|box) " + re.escape(target), key(p["name"])
-            ) or re.fullmatch(
-                r"(?:drawer|cupboard|shelf|box) " + re.escape(key(p["name"])), target
-            ):
+            elif short_match(target, cell, key(p["name"]), labels):
                 short.append(pid)
             elif not parent:
                 path = key(self.path(pid)).replace(" / ", " ")
                 if path == target or path.endswith(" " + target):
                     full.append(pid)
+        if target == "ikea kallax" or cell and target in (cell, "compartment " + cell):
+            return full + short
         return full or short
 
     def resolve(self, text, *, create=False, parent=None):
         """Prefer known paths. Infer hierarchy only from explicit nesting or labelled compartments."""
         text = location(text)
+        text = re.sub(
+            r"^((?:(?:drawer|shelf|cupboard|box|compartment) )?[a-z]\d+) of ",
+            r"\1 in ",
+            text,
+            flags=re.I,
+        )
         matches = self.place_matches(text, parent)
         if len(matches) > 1:
             raise Ambiguous(

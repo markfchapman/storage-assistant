@@ -147,13 +147,10 @@ class Manager:
                             )
                         used.update(ids)
                     inv.items[identifier]["spots"] = spots
-                elif created and (rows := fields.get("rows", 0)):
-                    columns = fields.get("columns", 0)
-                    if not 1 <= rows <= 26 or not 1 <= columns <= 26:
-                        raise Problem("Use 1 to 26 rows and columns.")
-                    for row in range(rows):
-                        for col in range(1, columns + 1):
-                            inv.add_place(f"{chr(65 + row)}{col}", identifier)
+                elif "rows" in fields or "columns" in fields:
+                    inv.add_grid(
+                        identifier, fields.get("rows", 0), fields.get("columns", 0)
+                    )
                 message = f"{'Created' if created else 'Updated'} {title}."
             else:
                 raise Problem("Unknown command.")
