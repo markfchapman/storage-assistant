@@ -1387,3 +1387,40 @@ async def test_panel_stock_steps_are_per_location_and_revision_checked(manager, 
     assert counts() == [2, 1]
     await say("Undo that")
     assert counts() == [2, 0]
+
+
+async def test_spoken_tag_commands_only_change_named_tags_with_permission(manager, say):
+    await say("Store Torch in Hall")
+    before = deepcopy(manager.data)
+    tag = "Tag the torch as camping and prepping"
+    remove = "Remove the camping tag from the torch"
+    for text in (tag, remove, "Add the camping tag to the torch"):
+        assert "Change item tags" in (await say(text)).text
+        assert manager.data == before
+    manager.options["allow_tags"] = True
+
+    def tags():
+        return Inventory(manager.data).item("Torch")["tags"]
+
+    assert "camping and prepping" in (await say(tag)).text
+    assert tags() == ["camping", "prepping"]
+    saved = deepcopy(manager.data)
+    assert "already" in (await say(tag)).text
+    assert "Nothing changed" in (await say("Remove the camp tag from the torch")).text
+    assert manager.data == saved
+    assert "Hall" in (await say("List items tagged camping")).text
+    await say(remove)
+    assert tags() == ["prepping"]
+    assert "No items" in (await say("List items tagged camping")).text
+    await say("Undo that")
+    assert tags() == ["camping", "prepping"]
+    await say("Can you tag the torch with first aid, winter, and camping?")
+    assert tags() == ["camping", "prepping", "first aid", "winter"]
+    await say("Please remove the camping and winter tags from the torch")
+    assert tags() == ["prepping", "first aid"]
+    await say("Add the travel tag to the torch")
+    assert tags() == ["prepping", "first aid", "travel"]
+    saved = deepcopy(manager.data)
+    assert "don't have a record" in (await say("Tag the missing torch as camping")).text
+    assert manager.data == saved
+    assert manager.data["places"] == before["places"]

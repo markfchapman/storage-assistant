@@ -659,3 +659,93 @@ async def test_tagged_tool_reads_only_the_requested_group_with_lookup_permission
     manager.options["allow_lookup"] = False
     assert (await call("tagged", tag="Camping")).error
     assert manager.data == before
+
+
+async def test_voice_tags_are_scoped_idempotent_and_keep_unrelated_details(setup):
+    hass, manager, ctx, call = setup
+    await manager.command("Store Torch in Garage", "demo")
+    await manager.command("Also store Torch in Office", "demo")
+    await manager.command("Store 6 batteries in Desk as a consumable", "demo")
+    torch = Inventory(manager.data).item("Torch")
+    torch.update(aliases=["Flashlight"], tags=["Emergency"])
+    before = deepcopy(manager.data)
+    manager.options = {"fallback": AGENT, "allow_tags": True}
+    tools = llm.async_get_tools(hass, ctx, ai.LLM_API_ASSIST)
+    assert [t.action for t in tools.tools] == ["update_tags"]
+    assert (
+        tools.tools[0].annotations.idempotent
+        and not tools.tools[0].annotations.read_only
+    )
+    assert "storage_assistant__update_tags" in tools.prompt
+    assert (await call("tagged", tag="Camping")).error
+    assert (await call("delete", item="Torch")).error
+
+    async def edit(op, tags, item="the torch"):
+        return await call("update_tags", operation=op, item=item, tags=tags)
+
+    added = await edit("add", ["camping", "prepping"])
+    assert added.data["changed"] and "camping and prepping" in added.data["result"]
+    assert "Garage" not in added.data["result"]
+    assert manager.data["revision"] == before["revision"] + 1
+    assert Inventory(manager.data).item("Torch") == {
+        **torch,
+        "tags": ["Emergency", "camping", "prepping"],
+    }
+    assert manager.store.async_save.call_args.args[0] == manager.data
+    assert manager.data["history"][0]["text"] == added.data["result"]
+    saved = deepcopy(manager.data)
+    assert not (await edit("add", ["Camping", " PREPPING "])).data["changed"]
+    assert not (await edit("remove", ["camp"])).data["changed"]
+    assert manager.data == saved
+
+    removed = await edit("remove", ["CAMPING"], item="flashlight")
+    assert removed.data["changed"] and "camping" in removed.data["result"]
+    assert Inventory(manager.data).item("Torch") == {
+        **torch,
+        "tags": ["Emergency", "prepping"],
+    }
+    assert manager.data["places"] == before["places"]
+    assert (await edit("add", ["First  Aid", "First aid"], "batteries")).data["changed"]
+    assert Inventory(manager.data).item("batteries") == {
+        **Inventory(before).item("batteries"),
+        "tags": ["First Aid"],
+    }
+    manager.options["allow_lookup"] = True
+    assert "Office" in (await call("tagged", tag="prepping")).data["result"]
+    assert "No items" in (await call("tagged", tag="camping")).data["result"]
+    manager.options["allow_tags"] = False
+    saved = deepcopy(manager.data)
+    assert (await edit("remove", ["prepping"])).error
+    assert manager.data == saved
+
+
+async def test_tag_tool_rejects_unsafe_or_invalid_changes_atomically(setup):
+    _, manager, _, call = setup
+    await manager.command("Store Torch in Office", "demo")
+    before = deepcopy(manager.data)
+    args = {"item": "Torch", "operation": "add", "tags": ["Camping"]}
+    for invalid in (
+        {"item": "Torhc"},
+        {"item": "Unknown"},
+        {"tags": "camping"},
+        {"tags": []},
+        {"tags": ["camping", "  "]},
+        {"tags": ["camping", 42]},
+        {"tags": ["camping", "x" * 61]},
+        {"tags": ["camping,prepping"]},
+        {"tags": [str(n) for n in range(33)]},
+        {"operation": "replace"},
+        {"operation": "delete"},
+        {"quantity": 5},
+        {"location": "Office"},
+    ):
+        assert (await call("update_tags", **{**args, **invalid})).error, invalid
+        assert manager.data == before
+    full = [str(n) for n in range(32)]
+    assert (await call("update_tags", **{**args, "tags": full})).data["changed"]
+    saved = deepcopy(manager.data)
+    assert (await call("update_tags", **args)).error
+    assert manager.data == saved
+    result = await call("update_tags", item="Torch", operation="remove", tags=full)
+    assert result.data["changed"]
+    assert Inventory(manager.data).item("Torch")["tags"] == []

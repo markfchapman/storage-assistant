@@ -33,6 +33,7 @@ All optional permissions are off on a new installation. Everyone using the selec
 | Create locations | Create storage locations and compartment grids, including missing locations during an add or move. Leave this off to restrict those operations to existing locations. |
 | Move items | Move a batch to a new home, take it somewhere temporarily or put it back. |
 | Change quantities | Set a positive count for an existing batch. Report amounts used or bought for consumables, including using the last one. This can trigger the item's optional alerts. |
+| Change item tags | Add or remove named tags on an existing item. This switch also controls tag edits in local voice commands and the sidebar command box. |
 | Delete items with confirmation | Delete an entire item from every location after a separate confirmation. |
 
 For deletion, say the requested phrase, for example **“Confirm delete resistors”**, as the very next message in the same conversation on the same device within two minutes. A simple “yes” cannot delete anything. An intervening inventory change cancels the request.
@@ -388,14 +389,28 @@ Photos are optional. The browser makes a small JPEG locally and the inventory st
 2. Choose **All tags → Camping** to see the matching items and their locations. Use **All types → Consumable** to narrow the list to supplies. Selecting **All tags** clears just the tag filter.
 3. Ask **“List items tagged camping”** or **“Where are my prepping items?”** in the sidebar or through Assist. For ChatGPT, enable **Search inventory** and start a new conversation after updating.
 
-Tags group items across locations. An item can have up to 32 tags of 60 characters each. Capitalisation does not affect matches. The tag filter matches whole tags, while the search box also finds partial words. Tagging two items with *Camping* keeps both names and voice aliases intact. Manage tags in the item editor. Voice tag searches are read-only.
+Tags group items across locations. An item can have up to 32 tags of 60 characters each. Capitalisation does not affect matches. The tag filter matches whole tags, while the search box also finds partial words. Tagging two items with *Camping* keeps both names and voice aliases intact.
+
+### Change item tags by voice
+
+In **Settings → Devices & services → Storage Assistant**, open the configuration cog. For ChatGPT, select your OpenAI Conversation agent and enable **Device control** in the [agent settings](#keep-chatgpt-as-the-main-assistant). Turn on **Change item tags** in Storage Assistant, save and start a new Assist conversation. Leave **Search inventory** enabled if you also want to list the items in a group.
+
+| Say | Result |
+| --- | --- |
+| “Tag the torch as camping and prepping.” | Adds both tags to the saved torch, keeping its other tags. |
+| “Remove the camping tag from the torch.” | Removes *camping* from the torch. *Prepping* stays on it. |
+| “List items tagged prepping.” | Lists the matching items and their locations with **Search inventory** enabled. |
+
+Use the saved item name or a voice alias. You can change several tags in one request. The change applies to every location of that item. Repeating the same request leaves the inventory unchanged. Removing a tag keeps the item, all stock counts and the same tag on other items.
+
+**Change item tags** is off by default. It covers the selected agent, the local Storage Assistant agent, the sidebar command box and the command action. It works without permission to add, move or delete items. Administrators can still edit tags in the item editor with voice edits switched off.
 
 ## Voice, AI and privacy
 
 - The custom agent recognises English storage phrases and controls changes directly. It sends unrelated requests to the conversation agent chosen during setup. This integration has no separate API key or online service.
 - The [OpenAI conversation agent](https://www.home-assistant.io/integrations/openai_conversation/) and other compatible Assist agents can use the tools enabled for the selected agent. The provider may receive item names, tags, locations, counts and results of changes, including when search is off. The tools never return photos.
 - Cloud speech services process speech as configured in Assist. An external agent can receive conversational context including earlier turns. Use local speech and a local fallback for a fully local setup.
-- The household shares one inventory. Anyone who can use the selected AI agent can use its enabled tools. These permissions apply only to the AI tools. The local Storage Assistant agent and command action retain full inventory access. The management panel, photos and export require an administrator. The optional read-only label viewer has its own permission. Avoid storing secrets.
+- The household shares one inventory. Anyone who can use the selected AI agent can use its enabled tools. The local Storage Assistant agent and command action can manage the inventory independently of AI tools. **Change item tags** and **Learn confirmed aliases** also apply locally. The management panel, photos and export require an administrator. The optional read-only label viewer has its own permission. Avoid storing secrets.
 
 ## Automations
 

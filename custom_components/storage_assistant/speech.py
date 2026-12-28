@@ -70,7 +70,7 @@ def command_text(raw):
     text = re.sub(r"^please[, ]+", "", text, flags=re.I)
     text = re.sub(
         r"^(?:(?:ask|tell) storage assistant to |storage assistant[, ]+)"
-        r"(?:please[, ]+)?(?=(?:also )?(?:store|add|find|locate|list|show|record|save)\b)",
+        r"(?:please[, ]+)?(?=(?:also )?(?:store|add|find|locate|list|show|record|save|tag|remove)\b)",
         "",
         text,
         flags=re.I,
@@ -78,7 +78,7 @@ def command_text(raw):
     text = re.sub(r"[, ]+please$", "", text, flags=re.I)
     return re.sub(
         r"^(?:(?:can|could|would|will) you|i(?:'d| would) like to|i want to)[, ]+"
-        r"(?:please[, ]+)?(?=(?:also )?(?:store|add|find|locate|list|show|record|save)\b)",
+        r"(?:please[, ]+)?(?=(?:also )?(?:store|add|find|locate|list|show|record|save|tag|remove)\b)",
         "",
         text,
         flags=re.I,
@@ -138,8 +138,17 @@ def split_source(raw):
 
 
 class Dialogue:
-    def __init__(self, inv: Inventory, session: Session, area=None, *, learn=False):
+    def __init__(
+        self,
+        inv: Inventory,
+        session: Session,
+        area=None,
+        *,
+        learn=False,
+        allow_tags=False,
+    ):
         self.learn = learn
+        self.allow_tags = allow_tags
         self.area = area
         self.inv = inv
         self.s = session
@@ -154,6 +163,15 @@ class Dialogue:
         if self.s.tidy:
             return Reply(text + " What else?", True)
         return Reply(text)
+
+    def change_tags(self, item, operation, text):
+        if not self.allow_tags:
+            return self.respond("Enable Change item tags in Storage Assistant first.")
+        tags = re.split(r", *(?:and )?| and ", text, flags=re.I)
+        message, changed = self.inv.update_tags(item, operation, tags)
+        if changed:
+            self.changes.append(message)
+        return self.respond(message)
 
     def turn(self, raw):
         s = self.s
@@ -228,6 +246,12 @@ class Dialogue:
             text,
         ):
             return None
+        if m := match(r"tag (.+?) (?:as|with) (.+)", text):
+            return self.change_tags(m[1], "add", m[2])
+        if m := match(r"remove (?:the )?(?:(.+?) tags?|tags? (.+?)) from (.+)", text):
+            return self.change_tags(m[3], "remove", m[1] or m[2])
+        if m := match(r"add (?:the )?(?:(.+?) tags?|tags? (.+?)) to (.+)", text):
+            return self.change_tags(m[3], "add", m[1] or m[2])
         if m := match(r"(?:no[, ]+)?i (?:said|meant) (.+)", text):
             if not s.last_at or s.revision != self.inv.data["revision"]:
                 return None

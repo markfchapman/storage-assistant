@@ -199,6 +199,9 @@ def apply_change(manager, inv, action, args, owner, turn):
     """Apply a single authorised operation to an isolated draft."""
     if action == "create_location":
         return create_location(inv, args)
+    if action == "update_tags":
+        message, _ = inv.update_tags(args["item"], args["operation"], args["tags"])
+        return Reply(message)
     if action == "set_quantity":
         return set_quantity(inv, args)
     if action == "delete":

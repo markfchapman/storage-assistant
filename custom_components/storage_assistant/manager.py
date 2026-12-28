@@ -13,7 +13,7 @@ from .inventory import (
     Problem,
     blank,
     cell_label,
-    clean,
+    item_tags,
     key,
     new_id,
 )
@@ -50,23 +50,6 @@ def set_grid_types(inv, unit, labels):
                 break
     if remaining:
         raise Problem("A compartment type is outside the grid.")
-
-
-def item_tags(values):
-    """Keep display spelling and order without creating duplicate group names."""
-    tags = {}
-    for value in values:
-        tag = clean(value)
-        if not tag:
-            continue
-        if len(tag) > 60 or "," in tag:
-            raise Problem(
-                "Use up to 60 characters per tag and separate tags with commas."
-            )
-        tags.setdefault(tag.lower(), tag)
-        if len(tags) > 32:
-            raise Problem("Use up to 32 tags per item.")
-    return list(tags.values())
 
 
 def configure_stock(item, fields):
@@ -177,6 +160,7 @@ class Manager:
                 s,
                 area,
                 learn=self.options.get("allow_learn") is True,
+                allow_tags=self.options.get("allow_tags") is True,
             )
             try:
                 reply = dialogue.turn(raw)

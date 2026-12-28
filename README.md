@@ -60,6 +60,8 @@ Use **move** for a permanent change. With the local agent or sidebar, try **“S
 
 Open an item in **Items**, enter tags such as `Camping, Prepping` or tap existing tags, then choose **Save item**. Select **All tags → Camping** to see every item with that tag and where it is. You can also ask **“List items tagged camping.”** ChatGPT uses the **Search inventory** permission.
 
+To edit tags by voice, enable **Change item tags** in Storage Assistant’s settings and start a new conversation. It’s off by default. Try **“Tag the torch as camping and prepping”** followed by **“Remove the camping tag from the torch.”** The torch keeps its *prepping* tag and any other tags it already had. [Voice tag guide](https://github.com/markfchapman/storage-assistant/blob/main/docs/guide.md#change-item-tags-by-voice)
+
 ## Track consumables
 
 On **Items**, use **All types** to filter by **Reusable** or **Consumable**. You can combine it with a search, location or source.
@@ -102,7 +104,7 @@ Open a unit in **Locations** and choose **Print labels**. Add optional QR codes 
 
 Home Assistant stores the inventory locally. Administrators manage it in the sidebar. **Allow household label scans** lets other signed-in users read names and quantities at a linked location and its sublocations.
 
-Anyone using your selected AI agent can use its enabled tools. External speech and AI providers may receive spoken requests or inventory details. The local agent and the `storage_assistant.command` action have full inventory access regardless of AI permissions.
+Anyone using your selected AI agent can use its enabled tools. External speech and AI providers may receive spoken requests or inventory details. The local agent and the `storage_assistant.command` action can manage the inventory independently of AI tools. **Change item tags** and **Learn confirmed aliases** also control those features locally.
 
 Read the [user guide](https://github.com/markfchapman/storage-assistant/blob/main/docs/guide.md) for permissions, troubleshooting, label sharing, backups and automation examples. For help, [open an issue](https://github.com/markfchapman/storage-assistant/issues) with your Home Assistant and Storage Assistant versions. Remove private details from examples and screenshots.
 

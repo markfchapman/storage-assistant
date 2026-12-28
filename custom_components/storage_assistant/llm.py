@@ -12,7 +12,7 @@ from homeassistant.helpers.llm import LLM_API_ASSIST, Tool, ToolAnnotations, Too
 from .ai_inventory import Turn, apply_change, confirm_alias, lookup, offer_alias
 from .const import DOMAIN
 from .conversation import speaker_area
-from .inventory import Inventory, Problem, clean, key
+from .inventory import MAX_TAGS, Inventory, Problem, clean, key
 
 
 def allowed(manager, context, permission):
@@ -75,7 +75,8 @@ class InventoryTool(Tool):
             read_only=read,
             open_world=False,
             destructive=action == "delete",
-            idempotent=read or action in ("set_quantity", "create_location"),
+            idempotent=read
+            or action in ("set_quantity", "create_location", "update_tags"),
         )
 
     async def async_call(self, hass, tool_input, llm_context):
@@ -196,7 +197,7 @@ class InventoryTool(Tool):
         except vol.Invalid:
             return ToolResult(
                 data={
-                    "error": "Check the item, location, count and operation parameters."
+                    "error": "Check the item, location, tags, count and operation parameters."
                 },
                 error=True,
             )
@@ -239,6 +240,21 @@ TOOLS = (
         "List all items with a shared inventory tag and their locations. For 'Where are my "
         "camping items?' or 'List items tagged camping', pass just 'camping' as the tag.",
         {vol.Required("tag"): str},
+    ),
+    InventoryTool(
+        "update_tags",
+        "allow_tags",
+        "Add or remove tags on a household item",
+        "Change just the named tags of one existing item by saved name or alias. "
+        "For 'Tag the torch as camping and prepping' use item 'torch', operation 'add', "
+        'tags ["camping", "prepping"]. For "Remove the camping tag from the torch" use '
+        'item "torch", operation "remove", tags ["camping"]. Keep multiword tags together. '
+        "Ask for missing names. Never pass a replacement list or use delete to remove tags.",
+        {
+            vol.Required("item"): str,
+            vol.Required("operation"): vol.In(["add", "remove"]),
+            vol.Required("tags"): vol.All([str], vol.Length(min=1, max=MAX_TAGS)),
+        },
     ),
     InventoryTool(
         "contents",
@@ -358,6 +374,7 @@ def async_get_tools(hass, llm_context, api_id):
         "Pass a complete spoken storage address to store or move. Empty compartments are valid. "
         "Use storage_assistant__locations if available to check an uncertain address before saying it is missing. "
         "For groups like camping items use storage_assistant__tagged if available. "
+        "Removing a tag never means deleting, moving or consuming an item. "
         "For individual items use storage_assistant__find if available. Report close matches with their "
         "saved names. Ask before using a suggested spelling for a change. "
         "Ask for the item and location when needed. Use plain names, e.g. 'Parts Rack D1' or "
@@ -367,6 +384,13 @@ def async_get_tools(hass, llm_context, api_id):
         "Never report a change unless changed is true. If a tool is unavailable, explain which Storage Assistant "
         "permission is needed."
     )
+    if allowed(manager, llm_context, "allow_tags"):
+        prompt += (
+            " For adding or removing item tags use storage_assistant__update_tags with "
+            "only the requested tags in one call. No location or quantity is needed."
+        )
+    else:
+        prompt += " Changing item tags requires the Change item tags permission."
     if allowed(manager, llm_context, "allow_quantity"):
         prompt += (
             " Checking out a consumable means using it up. For reports of use, checkout or purchases use storage_assistant__adjust_stock once with the "

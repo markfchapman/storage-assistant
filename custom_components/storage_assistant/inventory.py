@@ -7,6 +7,7 @@ from contextlib import suppress
 from uuid import uuid4
 
 MAX_ALIASES = 16
+MAX_TAGS = 32
 
 SMALL = [
     "zero",
@@ -65,6 +66,23 @@ class Problem(ValueError):
 
 def clean(text: str) -> str:
     return " ".join(text.replace("’", "'").strip(" \t.,!?").split())
+
+
+def item_tags(values):
+    """Keep display spelling and order without creating duplicate group names."""
+    tags = {}
+    for value in values:
+        tag = clean(value)
+        if not tag:
+            continue
+        if len(tag) > 60 or "," in tag:
+            raise Problem(
+                "Use up to 60 characters per tag and separate tags with commas."
+            )
+        tags.setdefault(tag.lower(), tag)
+        if len(tags) > MAX_TAGS:
+            raise Problem(f"Use up to {MAX_TAGS} tags per item.")
+    return list(tags.values())
 
 
 def name(text: str) -> str:
@@ -727,6 +745,31 @@ class Inventory:
             else "is"
         )
         return f"Your {title} {verb} in {spoken(spot(s) for s in spots)}."
+
+    def update_tags(self, text, operation, values):
+        """Apply only the named changes to one saved item, never a spelling guess."""
+        if operation not in ("add", "remove"):
+            raise Problem("Choose whether to add or remove tags.")
+        if not values or any(not clean(value) for value in values):
+            raise Problem("Please name each tag to change.")
+        requested = item_tags(values)
+        item = self.item(text)
+        title = item["name"]
+        current = item.get("tags", [])
+        if operation == "add":
+            existing = {tag.lower() for tag in current}
+            added = [tag for tag in requested if tag.lower() not in existing]
+            if not added:
+                return f"{title} is already tagged with {spoken(requested)}.", False
+            item["tags"] = item_tags([*current, *added])
+            return f"Tagged {title} with {spoken(added)}.", True
+
+        targets = {tag.lower() for tag in requested}
+        removed = [tag for tag in current if tag.lower() in targets]
+        if not removed:
+            return f"No matching tags on {title}. Nothing changed.", False
+        item["tags"] = [tag for tag in current if tag.lower() not in targets]
+        return f"Removed {spoken(removed)} from the tags on {title}.", True
 
     def tagged(self, text):
         """List each tagged item once, with all its current locations."""

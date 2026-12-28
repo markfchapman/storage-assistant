@@ -73,6 +73,7 @@ async def test_config_flow_and_agent(tmp_path, monkeypatch):
         )
         assert created["type"] == "create_entry", created
         entry = created["result"]
+        assert entry.options["allow_tags"] is False
         await hass.async_block_till_done()
         assert entry.state.value == "loaded", entry.reason
 
@@ -205,7 +206,11 @@ async def test_config_flow_and_agent(tmp_path, monkeypatch):
                 opt = await hass.config_entries.options.async_init(entry.entry_id)
             saved = await hass.config_entries.options.async_configure(
                 opt["flow_id"],
-                user_input={**entry.options, "allow_household_scans": shared},
+                user_input={
+                    **entry.options,
+                    "allow_household_scans": shared,
+                    "allow_tags": shared,
+                },
             )
             assert saved["type"] == "create_entry", saved
             await hass.async_block_till_done()
@@ -214,6 +219,7 @@ async def test_config_flow_and_agent(tmp_path, monkeypatch):
                 is not shared
             )
             assert entry.runtime_data.options["allow_household_scans"] is shared
+            assert entry.runtime_data.options["allow_tags"] is shared
         # Check the tool platform is discovered by Home Assistant, not just importable.
         manager = entry.runtime_data
         old = manager.options
@@ -268,6 +274,32 @@ async def test_config_flow_and_agent(tmp_path, monkeypatch):
         manager.options["allow_add"] = False
         assert (await api.async_call_tool(call)).error
 
+        # Use the same Device control interface as the selected OpenAI agent.
+        manager.options = {"fallback": "conversation.test", "allow_tags": True}
+        api = await llm_helpers.async_get_api(
+            hass, llm_helpers.LLM_API_ASSIST, ai_context
+        )
+        assert [
+            t.name for t in api.tools if t.name.startswith("storage_assistant__")
+        ] == ["storage_assistant__update_tags"]
+
+        async def change_tags(operation, tags):
+            return await api.async_call_tool(
+                llm_helpers.ToolInput(
+                    tool_name="storage_assistant__update_tags",
+                    tool_args={
+                        "item": "soldering tips",
+                        "operation": operation,
+                        "tags": tags,
+                    },
+                )
+            )
+
+        assert (await change_tags("add", ["camping", "prepping"])).data["changed"]
+        assert (await change_tags("remove", ["camping"])).data["changed"]
+        manager.options["allow_tags"] = False
+        assert (await change_tags("remove", ["prepping"])).error
+
         # A voice device in Workshop can use the existing cabinet even with
         # location creation disabled. Studio has its own similarly named unit.
         manager.options = {
@@ -305,6 +337,18 @@ async def test_config_flow_and_agent(tmp_path, monkeypatch):
         assert (
             "7 soldering tips"
             in (await speak("Find soldering tips")).response.speech["plain"]["speech"]
+        )
+        assert (
+            "soldering tips"
+            in (await speak("List items tagged prepping")).response.speech["plain"][
+                "speech"
+            ]
+        )
+        assert (
+            "No items"
+            in (await speak("List items tagged camping")).response.speech["plain"][
+                "speech"
+            ]
         )
         result = (await speak("Find resistors")).response.speech["plain"]["speech"]
         assert "D1" in result and "D2" in result
