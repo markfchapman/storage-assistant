@@ -3,6 +3,7 @@
 import asyncio
 from copy import deepcopy
 from dataclasses import replace
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import probatio as vol
@@ -181,6 +182,83 @@ async def test_reassign_from_catch_all_without_location_permissions(setup):
         "12 resistors in Office"
         in (await call("find", item="resistors")).data["result"]
     )
+
+
+async def test_voice_grid_from_panel_and_spelling_variants(setup, monkeypatch):
+    _, manager, _, call = setup
+    await manager.sync_areas({"o": ("Office", []), "h": ("Hall", [])})
+    office = Inventory(manager.data).resolve("Office")
+    await manager.edit(
+        "save",
+        {
+            "kind": "places",
+            "name": "Kallax",
+            "parent": office,
+            "columns": 5,
+            "rows": 7,
+            "letters_across": True,
+            "compartment_labels": {"A1": "Cupboard", "A3": "Drawer"},
+        },
+        "panel",
+        manager.data["revision"],
+    )
+    manager.options = {
+        "fallback": AGENT,
+        "allow_lookup": True,
+        "allow_add": True,
+        "allow_move": True,
+    }
+    places = deepcopy(manager.data["places"])
+    inv = Inventory(manager.data)
+    a1 = inv.resolve("A1")
+    room = SimpleNamespace(id="o", name="Office")
+    monkeypatch.setattr(llm, "speaker_area", lambda hass, ctx: room)
+    assert "Office / Kallax" in (await call("locations")).data["locations"]
+    unit = await call("locations", location="Calax")
+    assert unit.data["result"] == "Office, Kallax"
+    assert unit.data["child_count"] == 35
+    target = "Office, Kallax, Cupboard A1"
+    assert target in unit.data["children"]
+    assert (await call("locations", location="Calax A1")).data["exists"]
+    assert target in (await call("contents", location="Calax A1")).data["result"]
+    assert not manager.data["items"]
+    saved = await call(
+        "store", item="temperature probe", location="Calax in position A one"
+    )
+    assert saved.data["changed"] and target in saved.data["result"]
+    assert Inventory(manager.data).item("temperature probe")["spots"] == [
+        {"at": a1, "home": a1, "qty": None}
+    ]
+    repeated = await call("store", item="temperature probe", location="Kallax A1")
+    assert not repeated.data["changed"]
+    room.id, room.name = "h", "Hall"
+    saved = await call("store", item="Dremmel", location="Calax A1")
+    assert saved.data["changed"] and target in saved.data["result"]
+    result = (await call("find", item="Dremel")).data["result"]
+    assert "Dremmel" in result and target in result
+    before = deepcopy(manager.data)
+    assert (await call("store", item="cable", location="A1")).error
+    assert (await call("store", item="cable", location="Calax A!")).data["ask_user"]
+    assert (await call("store", item="cable", location="Calax A10")).error
+    assert (await call("move", mode="move", item="Dremel", location="Office")).data[
+        "ask_user"
+    ]
+    assert manager.data == before and manager.data["places"] == places
+    manager.options["allow_lookup"] = False
+    assert (await call("locations", location="Calax")).error
+
+
+async def test_spelling_suggestions_are_never_silent_writes(setup):
+    _, manager, _, call = setup
+    await call("create_location", location="Workbench", rows=2, columns=2)
+    await call("store", item="Dremmel", location="Workbench A1", quantity=2)
+    before = deepcopy(manager.data)
+    for action in ("locations", "store"):
+        args = {"item": "keys"} if action == "store" else {}
+        reply = await call(action, location="Workbanch B2", **args)
+        assert reply.data["ask_user"] and "Workbench, B2" in reply.data["result"]
+    assert (await call("set_quantity", item="Dremel", quantity=9)).error
+    assert manager.data == before
 
 
 async def test_write_boundaries_and_concurrent_delivery(setup):

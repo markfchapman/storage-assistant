@@ -565,6 +565,79 @@ async def test_kallax_inside_home_assistant_room(manager, say):
     assert "spanners" not in (await say("What's in the office")).text
 
 
+async def test_spoken_addresses_and_item_variants(manager, say):
+    await manager.sync_areas({"office": ("Office", ["Study"])})
+    await say("Create a grid called Kallax in Office five wide and seven deep")
+    inv = Inventory(manager.data)
+    a1 = inv.resolve("A1")
+    before = deepcopy(inv.places)
+    for address in (
+        "Calax A1",
+        "the Kallax at position A 1",
+        "Kallax, position A-one",
+        "Calax in position A one",
+        "position A1 of Calax",
+        "slot A1 in Calax",
+        "Home / Office / Calax / A1",
+        "Calax in Study A1",
+        "Calax A1 in Office",
+        "Office, Calax, cupboard A1",
+        "Calax cell A1",
+    ):
+        assert inv.lookup_place(address) == a1, address
+    result = await manager.command(
+        "Store temperature probe in Calax position A1", "voice", area_id="office"
+    )
+    assert "Office, Kallax, A1" in result.text
+    assert "temperature probe" in (await say("What's in the Calax?")).text
+    assert "A1" in (await say("Find Calax A1")).text
+    await say("Store 2 Dremmel in Kallax A1")
+    assert "Dremmel" in (await say("Find Dremel")).text
+    assert "A1" in (await say("Where is the Dremel?")).text
+    assert "2 Dremmel" in (await say("How many Dremel do I have?")).text
+    assert "A1" in (await say("Where does Dremel belong?")).text
+    assert manager.data["places"] == before
+    await say("Store Dremel in Calax B1")
+    assert "B1" in (await say("Find Dremel")).text
+    assert "A1" in (await say("Find Dremmel")).text
+
+
+async def test_spoken_matching_never_guesses_between_grid_units(manager):
+    await manager.sync_areas(
+        {"a": ("Office", []), "b": ("Shed", []), "c": ("Hall", [])}
+    )
+    inv = Inventory(manager.data)
+    for room in ("Office", "Shed"):
+        unit = inv.add_place("Kallax", inv.resolve(room))
+        inv.add_grid(unit, 1, 1 if room == "Office" else 2)
+    office = Inventory(manager.data, "a")
+    assert office.say(office.lookup_place("Calax A1")).startswith("Office")
+    with pytest.raises(Problem):
+        office.lookup_place("Calax A2")
+    with pytest.raises(Problem, match="include the room"):
+        Inventory(manager.data, "c").lookup_place("Calax A1")
+    other = inv.add_place("Calax", inv.resolve("Office"))
+    assert office.lookup_place("Calax") == other
+
+
+async def test_similar_items_require_a_choice_and_preserve_part_numbers(manager, say):
+    await say("Store spade in Shed")
+    await say("Store spare in Hall")
+    result = await say("Find space")
+    assert (
+        "Which item" in result.text
+        and "spade" in result.text
+        and "spare" in result.text
+    )
+    await say("Store AAA batteries in Shed")
+    await say("Store Model X100 in Shed")
+    assert "Shed" not in (await say("Find AA batteries")).text
+    assert "Shed" not in (await say("Find Model X101")).text
+    await say("Store rotary tool in Hall")
+    await say("Also call rotary tool Dremmel")
+    assert "Hall" in (await say("Find Dremel")).text
+
+
 async def test_add_grid_to_existing_cabinet(manager, say):
     await manager.sync_areas({"o": ("Office", [])})
     await say("Store keys in Kallax drawer A1 in Office")

@@ -4,7 +4,7 @@
 
 Remember where you put things with Home Assistant Assist. Say **“Store resistors in Parts Rack drawer D1”** and later **“Find resistors.”** A single household inventory holds locations, quantities, photos and recent changes on your Home Assistant server.
 
-**Version 0.9.0** · English · Home Assistant Core 2026.12 or newer · Tested with Core 2026.12.3
+**Version 0.9.1** · English · Home Assistant Core 2026.12 or newer · Tested with Core 2026.12.3
 
 ![Storage Assistant in dark mode showing rooms and storage locations](docs/inventory.png)
 
@@ -36,7 +36,7 @@ All permissions start off on a new installation. Upgrades keep the previous sear
 
 | Permission | What the selected agent can do |
 | --- | --- |
-| Search inventory | Find items and counts, check the contents of a location and list things to put away. |
+| Search inventory | Find items and counts, check saved storage units and compartments including empty ones, see their contents and list things to put away. |
 | Add items | Record a new item or another batch with an optional initial count. If the item is already elsewhere, the agent receives a follow-up question. |
 | Create locations | Create storage locations and compartment grids, including missing locations during an add or move. Leave this off to restrict those operations to existing locations. |
 | Move items | Move a batch to a new home, take it somewhere temporarily or put it back. |
@@ -55,7 +55,7 @@ Say **“Storage Assistant status”** to check the connection and assigned room
 
 ## Manual installation
 
-Download the installation ZIP named `storage-assistant-0.9.0.zip` from the [release page](https://github.com/markfchapman/storage-assistant/releases/latest) and extract it into your Home Assistant configuration directory. Check that `/config/custom_components/storage_assistant/manifest.json` exists. Restart Home Assistant and follow the setup steps above. Back up your configuration before replacing an existing installation.
+Download the installation ZIP named `storage-assistant-0.9.1.zip` from the [release page](https://github.com/markfchapman/storage-assistant/releases/latest) and extract it into your Home Assistant configuration directory. Check that `/config/custom_components/storage_assistant/manifest.json` exists. Restart Home Assistant and follow the setup steps above. Back up your configuration before replacing an existing installation.
 
 ## Rooms and locations
 
@@ -85,7 +85,17 @@ Assign the voice device to its room in Home Assistant. AI tools use the area of 
 
 The room comes from the speaker's configuration. If Assist supplies no assigned area, commands use household-wide location matching. The sidebar and command action also have no speaker context. Include a room when creating a location there. If more than one location matches, specify the room and storage unit.
 
+With a compatible AI agent, a named unit can also be found outside the speaker's room if there is no local match and the address is unambiguous. A bare code such as **A1** stays in the speaker's room. When a local unit exists but lacks the requested compartment, specify another room explicitly.
+
 **Already have a unit?** Open it under **Other locations** or in its current room. Choose **Edit** and set **Inside** to the correct room to move the unit and everything in it. Do this before using a room's speaker to store things there. New locations are created inside the speaker's room.
+
+### When Assist hears a different spelling
+
+Try **“Store the temperature probe in Parts Rack position A one”** and then ask **“What's in Parts Rack A1?”** You can leave **Create locations** off. **Search inventory** lets the agent check a unit and its compartments even when they are empty. The agent can request up to 40 locations at a time or look up a specific address.
+
+Storage Assistant recognises common variations such as doubled letters and a hard initial C or K in a unit name. It prefers exact names and aliases. If several units match, include the room. For other recurring transcriptions, open the unit in **Locations → Edit** and enter the spelling Assist heard under **Other names for voice searches**.
+
+**Find** also checks similar item spellings and reports the saved name with the location. A spelling suggestion alone cannot change an existing item, its count or its locations. Open the item in **Items** to add an alias if you want to use that spelling for changes.
 
 ### More ways to set up compartments
 

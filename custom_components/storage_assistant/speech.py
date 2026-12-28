@@ -225,7 +225,7 @@ class Dialogue:
             r"(?:where (?:does|do) (.+) (?:belong|usually go|live)|what(?:'s| is) (?:the )?usual home (?:for|of) (.+))",
             text,
         ):
-            item = self.inv.item(m[1] or m[2])
+            item = self.inv.item(m[1] or m[2], lookup=True)
             homes = spoken(
                 self.inv.say(p["home"])
                 for p in item["spots"]
@@ -303,9 +303,9 @@ class Dialogue:
             answer.unknown_item = answer.text.startswith("I don't have a record of ")
             return answer
         if m := match(r"how many (.+?) (?:do i have|are there)(?: in (.+))?", text):
-            item = self.inv.item(m[1])
+            item = self.inv.item(m[1], lookup=True)
             ids = (
-                self.inv.descendants(self.inv.resolve(m[2]))
+                self.inv.descendants(self.inv.lookup_place(m[2]))
                 if m[2]
                 else self.inv.places
             )
@@ -584,7 +584,7 @@ class Dialogue:
                     return f"{item['name']} is already home."
             if r.source:
                 try:
-                    ids = inv.descendants(inv.resolve(r.source))
+                    ids = inv.descendants(inv.lookup_place(r.source))
                 except Ambiguous:
                     ids = set()
                 except Problem:

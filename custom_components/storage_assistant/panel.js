@@ -27,6 +27,13 @@ const gridLayout = (places,parent,ids) => {
   return {rows,columns,across,cells};
 };
 const placeTitle = p => p.compartment_label ? p.name+" · "+p.compartment_label : p.name;
+// Also match the spoken form of a saved name or path without editing the record.
+const searchKey = text => text.toLowerCase().replace(/\s+\/\s+/g," ")
+  .replace(/\b[a-z]{4,}\b/g,word=>word.replace(/([a-z])\1+/g,"$1").replace(/^c(?=[aou])/,"k"));
+const matchesQuery = query => {
+  const folded=searchKey(query);
+  return text=>!query||text.toLowerCase().includes(query)||searchKey(text).includes(folded);
+};
 const glyph = name => `<ha-icon icon="mdi:${name}" aria-hidden="true"></ha-icon>`;
 const brand = `<svg width="33" height="33" viewBox="0 0 64 64" aria-hidden="true">
   <rect width="64" height="64" rx="16" fill="#165449"/>
@@ -581,7 +588,8 @@ class StoragePanel extends HTMLElement {
     const {places,items}=this.data;
     const here=this.scope;
     const search=this.query;
-    const match=values=>values.join(" ").toLowerCase().includes(search);
+    const test=matchesQuery(search);
+    const match=values=>test(values.join(" "));
     const number=(n,unit)=>n+" "+unit+(n===1?"":"s");
     const open=(id,body,cls="record place")=>
       `<button class="${cls}" data-open="${esc(id)}">${body}</button>`;
@@ -690,7 +698,7 @@ class StoragePanel extends HTMLElement {
     if(!this.data)return;
     if(this.tab==="places")return this.drawPlaces();
     const {items,history}=this.data;
-    const search=s=>s.toLowerCase().includes(this.query);
+    const search=matchesQuery(this.query);
     const heading=labels=>`<div class="head">${labels.map(l=>`<span>${l}</span>`).join("")}</div>`;
     let rows=[],head="";
     if(this.tab==="items"){

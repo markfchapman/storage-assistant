@@ -135,7 +135,8 @@ async def test_agent(tmp_path, monkeypatch):
             agent_id=options["fallback"],
         )
         tools = llm.async_get_tools(hass, context, ai.LLM_API_ASSIST)
-        result = await tools.tools[0].async_call(
+        find = next(t for t in tools.tools if t.name == "storage_assistant__find")
+        result = await find.async_call(
             hass,
             ai.ToolInput(
                 tool_name="storage_assistant__find", tool_args={"item": "resistors"}

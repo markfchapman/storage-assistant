@@ -98,15 +98,61 @@ def cell_label(text: str) -> str:
     return match[1] if match else ""
 
 
+def address(text: str) -> str:
+    """Accept spoken grid positions and a path copied from the sidebar."""
+    text = location(text)
+    if re.search(r"\s[/›>]\s", text):
+        text = re.sub(r"^home\s+[/›>]\s+", "", text, flags=re.I)
+        text = re.sub(r"\s+[/›>]\s+", " ", text)
+    text = re.sub(
+        r"\b(?:(?:in|at|on)\s+)?(?:position|slot|cell|compartment)\s+(?=[a-z]\d+\b)",
+        "",
+        text,
+        flags=re.I,
+    )
+    text = re.sub(r"\s+at\s+(?=[a-z]\d+\b)", " ", text, flags=re.I)
+    return re.sub(
+        r"^((?:(?:drawer|shelf|cupboard|box) )?[a-z]\d+) (?:of|on) ",
+        r"\1 in ",
+        text,
+        flags=re.I,
+    )
+
+
+def spoken_key(text: str) -> str:
+    """Fold repeated letters in words without changing part codes such as AAA."""
+    return re.sub(r"\b[a-z]{4,}\b", lambda m: re.sub(r"([a-z])\1+", r"\1", m[0]), text)
+
+
+def close_spelling(first: str, second: str) -> bool:
+    """A single edit or transposition in a longer word, for suggestions only."""
+    if min(len(first), len(second)) < 5 or abs(len(first) - len(second)) > 1:
+        return False
+    if not first.isalpha() or not second.isalpha():
+        return False
+    if len(first) < len(second):
+        first, second = second, first
+    for i, char in enumerate(second):
+        if first[i] != char:
+            if len(first) > len(second):
+                return first[i + 1 :] == second[i:]
+            return first[i + 1 :] == second[i + 1 :] or (
+                first[i : i + 2] == second[i : i + 2][::-1]
+                and first[i + 2 :] == second[i + 2 :]
+            )
+    return True
+
+
 def short_match(target, cell, title, labels):
     """Allow shorter spoken names while keeping exact names available."""
     if cell:
         return any(cell_label(label) == cell for label in labels)
 
-    # Allow a shorter name for an existing unit without rewriting its display name.
-    # A doubled letter is often lost in speech recognition.
+    # Speech recognition can drop a doubled consonant or transcribe a hard
+    # initial C as K. Leave short labels and alphanumeric codes untouched.
     def spoken_form(text):
-        return re.sub(r"([a-z])\1", r"\1", text.removesuffix(" unit"))
+        folded = spoken_key(text.removesuffix(" unit"))
+        return re.sub(r"\bc(?=[aou][a-z]{2,}\b)", "k", folded)
 
     query = spoken_form(target)
     if len(query) >= 4 and any(
@@ -388,13 +434,10 @@ class Inventory:
     def resolve(self, text, *, create=False, parent=None):
         """Prefer known paths. Infer hierarchy only from explicit nesting or labelled compartments."""
         text = location(text)
-        text = re.sub(
-            r"^((?:(?:drawer|shelf|cupboard|box|compartment) )?[a-z]\d+) of ",
-            r"\1 in ",
-            text,
-            flags=re.I,
-        )
         matches = self.place_matches(text, parent)
+        if not matches and (normalized := address(text)) != text:
+            text = normalized
+            matches = self.place_matches(text, parent)
         if len(matches) > 1:
             raise Ambiguous(
                 "Please include the room or cabinet. I have "
@@ -403,6 +446,14 @@ class Inventory:
             )
         if matches:
             return matches[0]
+        if not parent and (m := re.fullmatch(r"(.+?) in (.+?) ([a-z]\d+)", text, re.I)):
+            rooms = [
+                pid
+                for pid in self.place_matches(m[2])
+                if self.places[pid].get("area_id")
+            ]
+            if len(rooms) == 1:
+                return self.resolve(f"{m[1]} {m[3]}", create=create, parent=rooms[0])
         if not parent and (
             m := re.fullmatch(r"(.+?) (?:in|inside|within) (.+)", text, re.IGNORECASE)
         ):
@@ -418,6 +469,17 @@ class Inventory:
                     return self.resolve(
                         " ".join(words[cut:]), create=create, parent=parent
                     )
+        if parent and re.fullmatch(r"[a-z]", text, re.I):
+            codes = [
+                p["name"]
+                for p in self.places.values()
+                if p["parent"] == parent
+                and re.fullmatch(re.escape(text) + r"\d+", p["name"], re.I)
+            ]
+            if codes:
+                raise Ambiguous(
+                    f"Which compartment in {self.say(parent)}? Please include the number, for example {codes[0]}."
+                )
         if not re.fullmatch(
             r"(?:drawer|cupboard|shelf|box|compartment) [A-Z]?\d+", text, re.I
         ) and (
@@ -433,6 +495,90 @@ class Inventory:
             return self.add_place(text, parent or self.room)
         raise Problem(f"I don't have a location called {text}.")
 
+    def lookup_place(self, text):
+        """Prefer the speaker's room, then a uniquely named unit elsewhere."""
+        try:
+            return self.resolve(text)
+        except Ambiguous:
+            raise
+        except Problem:
+            target = address(text)
+            if not self.room or cell_label(key(target)):
+                raise
+            # A missing compartment on a local unit must not select a namesake
+            # in a different room. Explicit rooms already override the speaker.
+            words = target.split()
+            if any(
+                self.place_matches(" ".join(words[:i])) for i in range(1, len(words))
+            ):
+                raise
+            return Inventory(self.data).resolve(target)
+
+    def location_info(self, text=None):
+        """Show the AI agent actual storage locations, including empty units."""
+        if text:
+            try:
+                pid = self.lookup_place(text)
+            except Ambiguous as err:
+                return {"result": str(err), "ask_user": True}
+            except Problem:
+                suggestions = self.suggest_places(text)
+                if not suggestions:
+                    raise
+                return {
+                    "result": "Did you mean " + spoken(suggestions) + "?",
+                    "ask_user": True,
+                }
+            children = [
+                self.say(child)
+                for child, p in self.places.items()
+                if p["parent"] == pid
+            ]
+            return {
+                "result": self.say(pid),
+                "exists": True,
+                "children": children[:40],
+                "child_count": len(children),
+            }
+        units = [
+            self.path(pid)
+            for pid, p in self.places.items()
+            if not p["parent"] or self.places[p["parent"]].get("area_id")
+        ]
+        return {
+            "result": "Rooms and storage units",
+            "locations": sorted(units)[:40],
+            "total": len(units),
+        }
+
+    def suggest_places(self, text):
+        """Suggest similar unit names, always requiring the exact requested cell."""
+        target = key(address(text))
+        code = ""
+        if m := re.fullmatch(
+            r"(.+?) (?:(?:drawer|cupboard|box|shelf) )?([a-z]\d+)", target
+        ):
+            target, code = key(m[1]), m[2]
+        units = {
+            pid
+            for pid, place in self.places.items()
+            if any(
+                close_spelling(spoken_key(target), spoken_key(label))
+                for label in self.labels(place)
+            )
+        }
+        matches = (
+            [
+                pid
+                for pid, p in self.places.items()
+                if p["parent"] in units
+                and any(cell_label(label) == code for label in self.labels(p))
+            ]
+            if code
+            else units
+        )
+        return sorted(self.say(pid) for pid in matches)[:4]
+
     def item_id(self, text):
         target = item_key(name(text))
         for iid, item in self.items.items():
@@ -440,9 +586,29 @@ class Inventory:
                 return iid
         return None
 
-    def item(self, text):
+    def similar_items(self, text):
+        """Return saved names for a read-only search. Never select a write target."""
+        target = spoken_key(item_key(name(text)))
+        folded, near = [], []
+        for item in self.items.values():
+            labels = {spoken_key(item_key(label)) for label in self.labels(item)}
+            if target in labels:
+                folded.append(item)
+            elif any(close_spelling(target, label) for label in labels):
+                near.append(item)
+        return folded or near
+
+    def item(self, text, *, lookup=False):
         iid = self.item_id(text)
         if iid is None:
+            if lookup and (hits := self.similar_items(text)):
+                if len(hits) == 1:
+                    return hits[0]
+                raise Ambiguous(
+                    "Which item do you mean? I found "
+                    + spoken(i["name"] for i in hits[:5])
+                    + "."
+                )
             raise Problem(f"I don't have a record of {name(text)}.")
         return self.items[iid]
 
@@ -477,21 +643,38 @@ class Inventory:
         target = name(text)
         if iid := self.item_id(target):
             return self.describe(self.items[iid])
-        if matches := self.place_matches(target):
-            return f"{target} is at {spoken(self.say(p) for p in matches)}."
+        try:
+            pid = self.lookup_place(target)
+        except Ambiguous:
+            raise
+        except Problem:
+            pass
+        else:
+            return f"{target} is at {self.say(pid)}."
+        # Match whole words inside longer names. A raw substring would find
+        # AA batteries inside AAA batteries or X10 inside X100.
+        phrase = re.compile(r"(?<!\w)" + re.escape(item_key(target)) + r"(?!\w)")
         hits = [
             i
             for i in self.items.values()
-            if any(item_key(target) in item_key(n) for n in self.labels(i))
+            if any(phrase.search(item_key(n)) for n in self.labels(i))
         ]
         if not hits:
+            if candidates := self.similar_items(target):
+                if len(candidates) == 1:
+                    return "I found a close match. " + self.describe(candidates[0])
+                return (
+                    "Which item do you mean? I found "
+                    + spoken(i["name"] for i in candidates[:5])
+                    + "."
+                )
             return f"I don't have a record of {target}."
         return " ".join(self.describe(i) for i in hits[:5]) + (
             f" Plus {len(hits) - 5} more matches." if len(hits) > 5 else ""
         )
 
     def contents(self, text):
-        pid = self.resolve(text)
+        pid = self.lookup_place(text)
         ids = self.descendants(pid)
         titles = [
             i["name"]

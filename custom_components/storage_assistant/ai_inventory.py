@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from time import monotonic
 
-from .inventory import Inventory, Problem, key, name
+from .inventory import Ambiguous, Inventory, Problem, key, name, spoken
 from .speech import Dialogue, Reply, Request, Session
 
 CONFIRM_SECONDS = 120
@@ -24,7 +24,7 @@ def set_quantity(inv: Inventory, args):
     item = inv.item(args["item"])
     spots = item["spots"]
     if location := args.get("location"):
-        ids = inv.descendants(inv.resolve(location))
+        ids = inv.descendants(inv.lookup_place(location))
         spots = [s for s in spots if s["at"] in ids]
     if len(spots) != 1:
         raise Problem("Please specify one current location for this count.")
@@ -119,6 +119,27 @@ def apply_change(manager, inv, action, args, owner, turn):
         raise Problem("Unsupported inventory operation.")
 
     session = Session()
+    lookup = manager.options.get("allow_lookup") is True
+    if lookup and action == "move" and not inv.item_id(request.item):
+        similar = inv.similar_items(request.item)
+        if similar:
+            return Reply(
+                "Did you mean " + spoken(i["name"] for i in similar[:4]) + "?", True
+            )
+    if request.destination:
+        # Resolve saved storage before the local dialogue can create a missing
+        # place. Pass the ID as the session target so the name isn't parsed twice.
+        try:
+            session.target = inv.lookup_place(request.destination)
+        except Ambiguous as err:
+            return Reply(str(err) if lookup else "Which room and storage unit?", True)
+        except Problem:
+            if lookup and (matches := inv.suggest_places(request.destination)):
+                return Reply("Did you mean " + spoken(matches) + "?", True)
+            if manager.options.get("allow_locations") is not True:
+                raise
+        else:
+            request.destination = ""
     reply = Dialogue(inv, session).run(request)
     if session.question == "move_add":
         options = (

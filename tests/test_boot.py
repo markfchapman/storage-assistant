@@ -1,6 +1,7 @@
 """Start HA in a throwaway config without opening an HTTP listener."""
 
 import shutil
+from copy import deepcopy
 from pathlib import Path
 from unittest.mock import AsyncMock
 
@@ -250,6 +251,39 @@ async def test_config_flow_and_agent(tmp_path, monkeypatch):
         assert "Workshop" in saved.data["result"]
         manager.options["allow_add"] = False
         assert (await api.async_call_tool(call)).error
+
+        # A voice device in Workshop can use the existing cabinet even with
+        # location creation disabled. Studio has its own similarly named unit.
+        manager.options = {
+            "fallback": "conversation.test",
+            "allow_lookup": True,
+            "allow_add": True,
+        }
+        api = await llm_helpers.async_get_api(
+            hass, llm_helpers.LLM_API_ASSIST, ai_context
+        )
+        places = deepcopy(manager.data["places"])
+        target = await api.async_call_tool(
+            llm_helpers.ToolInput(
+                tool_name="storage_assistant__locations",
+                tool_args={"location": "Calax A1"},
+            )
+        )
+        assert (
+            target.data["exists"]
+            and target.data["result"] == "Workshop, Kallax unit, A1"
+        )
+        added = await api.async_call_tool(
+            llm_helpers.ToolInput(
+                tool_name="storage_assistant__store",
+                tool_args={
+                    "item": "temperature probe",
+                    "location": "Calax in position A one",
+                },
+            )
+        )
+        assert added.data["changed"] and target.data["result"] in added.data["result"]
+        assert manager.data["places"] == places
         manager.options = old
         assert await hass.config_entries.async_reload(entry.entry_id)
         assert (

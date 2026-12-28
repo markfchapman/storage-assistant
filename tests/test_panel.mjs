@@ -62,6 +62,24 @@ test("item filters apply to each current batch and combine with room and search"
   assert.doesNotMatch(list.innerHTML,/Keys/);
 });
 
+test("search finds spoken variants of items and labelled grid paths",()=>{
+  const {panel,list}=fixture();
+  panel.data.items.keys.name="Dremmel";
+  panel.data.places.unit.name="Kallax";
+  panel.paths=Object.keys(panel.data.places).map(id=>[id,panel.path(id)]);
+  panel.tab="items";
+  for(const text of ["dremel","calax d2","kallax d2"]){
+    panel.query=text;
+    panel.drawList();
+    assert.match(list.innerHTML,/Dremmel/);
+  }
+  panel.tab="places";
+  panel.query="calax d2";
+  panel.drawList();
+  assert.match(list.innerHTML,/data-open="cell"/);
+  assert.match(list.innerHTML,/Kallax/);
+});
+
 test("deletion review counts each item once and includes nested and borrowed items",()=>{
   const {panel}=fixture();
   panel.data.items.keys.spots[0].at="unit";
