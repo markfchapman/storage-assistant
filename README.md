@@ -10,13 +10,19 @@ Tell Home Assistant where you put things, ask where they are and see what needs 
 
 [![Open Storage Assistant in Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=markfchapman&repository=storage-assistant&category=integration)
 
-[User guide](docs/guide.md) · [Releases](https://github.com/markfchapman/storage-assistant/releases) · [Report an issue](https://github.com/markfchapman/storage-assistant/issues) · [Apache 2.0](LICENSE)
+[Install](#install-with-marketplace) · [User guide](docs/guide.md) · [Releases](https://github.com/markfchapman/storage-assistant/releases) · [Report an issue](https://github.com/markfchapman/storage-assistant/issues) · [Apache 2.0](LICENSE)
 
-<!-- ha-marketplace:exclude-end -->
+## Watch Storage Assistant in action
 
-![Items with Camping and Prepping tags, current locations and quantity controls](docs/inventory.png)
+[![Silent preview showing how to find a multimeter by voice and use one AA battery from the dashboard](docs/demos/preview.gif)](https://markfchapman.github.io/storage-assistant/#tour)
 
-<!-- ha-marketplace:exclude-start -->
+Take the guided tour, pack for a camping trip or find the batteries before the zombies get in. Choose a film to watch in your browser.
+
+<p align="center">
+  <a href="https://markfchapman.github.io/storage-assistant/#tour"><img src="docs/demos/tour.png" width="32%" alt="Watch the guided tour, 1 minute 12 seconds"></a>
+  <a href="https://markfchapman.github.io/storage-assistant/#camping"><img src="docs/demos/camping.png" width="32%" alt="Watch the camping trip, 1 minute"></a>
+  <a href="https://markfchapman.github.io/storage-assistant/#zombies"><img src="docs/demos/zombies.png" width="32%" alt="Watch the zombie apocalypse, 1 minute 20 seconds, with English captions"></a>
+</p>
 
 ## Install with Marketplace
 
@@ -27,6 +33,8 @@ If Storage Assistant doesn't appear in search yet, open **Settings → Marketpla
 For updates, open **Marketplace → Installed → Storage Assistant**. Use **⋮ → Refresh information** if needed, select **Update**, restart Home Assistant and refresh your browser. See the [manual installation instructions](docs/guide.md#manual-installation) if you prefer a ZIP.
 
 <!-- ha-marketplace:exclude-end -->
+
+![Items with Camping and Prepping tags, current locations and quantity controls](docs/inventory.png)
 
 ## Quick setup
 
