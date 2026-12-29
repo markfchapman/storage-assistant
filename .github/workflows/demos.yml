@@ -1,0 +1,55 @@
+name: Publish video demos
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/demos.yml
+      - docs/demos/**
+      - custom_components/storage_assistant/brand/icon.png
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'markfchapman/storage-assistant' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Assemble player with verified release videos
+        shell: bash
+        run: |
+          mkdir _site
+          cp docs/demos/{index.html,style.css,player.js,tour.png,camping.png,zombies.png,zombies.vtt} _site/
+          cp custom_components/storage_assistant/brand/icon.png _site/
+          cd _site
+          # Serve the films from Pages without adding MP4s to the git history.
+          while read -r checksum film; do
+            curl --fail --location --retry 3 --silent --show-error \
+              "https://github.com/$GITHUB_REPOSITORY/releases/download/v0.21.0/$film" -o "$film"
+          done < ../docs/demos/films.sha256
+          sha256sum --check ../docs/demos/films.sha256
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5

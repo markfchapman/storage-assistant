@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Storage Assistant for Home Assistant · Video demos</title>
+  <meta name="description" content="Watch Storage Assistant find a missing multimeter, pack for a camping trip and help a household survive a zombie apocalypse.">
+  <link rel="icon" href="icon.png">
+  <link rel="stylesheet" href="style.css">
+  <script src="player.js" defer></script>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <img src="icon.png" alt="" width="48" height="48">
+      <div>Storage Assistant<small>for Home Assistant</small></div>
+    </div>
+    <nav aria-label="Project">
+      <a href="https://github.com/markfchapman/storage-assistant/blob/main/docs/guide.md">User guide</a>
+      <a href="https://github.com/markfchapman/storage-assistant">GitHub <span aria-hidden="true">↗</span></a>
+    </nav>
+  </header>
+  <main>
+    <section aria-labelledby="title">
+      <div class="screen">
+        <video controls playsinline preload="none" aria-labelledby="title" hidden></video>
+        <button id="play" type="button" aria-label="Play guided tour" hidden>
+          <img src="tour.png" alt="" width="960" height="540">
+        </button>
+        <noscript>Choose a film from the list to open its MP4 file.</noscript>
+      </div>
+      <p id="error" role="alert" hidden>Playback failed. Try the MP4 download below.</p>
+      <div class="details" hidden>
+        <div aria-live="polite">
+          <h1 id="title"></h1>
+          <p id="description"></p>
+        </div>
+        <a id="download" download>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/>
+          </svg>
+          Download MP4
+        </a>
+      </div>
+    </section>
+    <nav class="playlist" aria-labelledby="choose">
+      <h2 id="choose">Choose a demo</h2>
+      <a href="Storage-Assistant-01-Guided-Tour.mp4" data-film="tour"
+         data-description="Where did the multimeter go? Find it by voice, see where it belongs and put it back in its usual home.">
+        <img src="tour.png" alt="">
+        <span>Guided tour<small>1:12</small></span>
+      </a>
+      <a href="Storage-Assistant-02-Camping-Trip.mp4" data-film="camping"
+         data-description="Store three pieces of kit with one voice command, tag them for camping and find them again when it’s time to pack.">
+        <img src="camping.png" alt="">
+        <span>Camping trip<small>1:00</small></span>
+      </a>
+      <a href="Storage-Assistant-03-Zombie-Apocalypse.mp4" data-film="zombies"
+         data-description="The zombies are at the door. Find the emergency supplies, check the batteries and let Storage Assistant update the shopping list.">
+        <img src="zombies.png" alt="">
+        <span>Zombie apocalypse<small>1:20 · English CC</small></span>
+      </a>
+    </nav>
+  </main>
+  <footer>These demos use a sample inventory. The zombie film features AI voices.</footer>
+</body>
+</html>
