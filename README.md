@@ -8,6 +8,8 @@ Tell Home Assistant where you put things, ask where they are and see what needs 
 
 <!-- ha-marketplace:exclude-start -->
 
+**Install Storage Assistant directly from the Home Assistant Marketplace.** No custom repository or GitHub account is needed.
+
 [![Open Storage Assistant in Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=markfchapman&repository=storage-assistant&category=integration)
 
 [Install](#install-with-marketplace) · [User guide](docs/guide.md) · [Releases](https://github.com/markfchapman/storage-assistant/releases) · [Report an issue](https://github.com/markfchapman/storage-assistant/issues) · [Apache 2.0](LICENSE)
@@ -26,9 +28,11 @@ Take the guided tour, pack for a camping trip or find the batteries before the z
 
 ## Install with Marketplace
 
-Open the Marketplace link above as a Home Assistant administrator. Select **Install** and restart if prompted.
+1. As a Home Assistant administrator, open **Settings → Marketplace**.
+2. Search for **Storage Assistant** and open the integration by **markfchapman**. You can also [open the listing directly](https://my.home-assistant.io/redirect/marketplace_repository/?owner=markfchapman&repository=storage-assistant&category=integration).
+3. Select **Install**, review the version and confirm. Follow the setup prompts and restart Home Assistant if asked.
 
-If Storage Assistant doesn't appear in search yet, open **Settings → Marketplace → Add from link**. Connect GitHub if prompted, paste `https://github.com/markfchapman/storage-assistant` and select **Add**. Choose **Integration** if asked, then install.
+If setup doesn’t open automatically, follow [Quick setup](#quick-setup).
 
 For updates, open **Marketplace → Installed → Storage Assistant**. Use **⋮ → Refresh information** if needed, select **Update**, restart Home Assistant and refresh your browser. See the [manual installation instructions](docs/guide.md#manual-installation) if you prefer a ZIP.
 
