@@ -8,6 +8,10 @@ Tell Home Assistant where you put things, ask where they are and see what needs 
 
 <!-- ha-marketplace:exclude-start -->
 
+[![Marketplace ZIP downloads](https://markfchapman.github.io/storage-assistant/downloads.svg)](https://markfchapman.github.io/storage-assistant/stats.json)
+[![Reported installations from Home Assistant Analytics](https://markfchapman.github.io/storage-assistant/installations.svg)](https://markfchapman.github.io/storage-assistant/stats.json)
+· [What the numbers mean](docs/guide.md#download-and-installation-counts)
+
 **Install Storage Assistant directly from the Home Assistant Marketplace.** No custom repository or GitHub account is needed.
 
 [![Open Storage Assistant in Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=markfchapman&repository=storage-assistant&category=integration)
@@ -33,6 +37,8 @@ Take the guided tour, pack for a camping trip or find the batteries before the z
 3. Select **Install**, review the version and confirm. Follow the setup prompts and restart Home Assistant if asked.
 
 If setup doesn’t open automatically, follow [Quick setup](#quick-setup).
+
+**Already installed through HACS or Add from link?** Keep your existing installation. Marketplace picks up this repository automatically when its catalogue refreshes. If you copied the files yourself, see [Moving to Marketplace](docs/guide.md#moving-to-marketplace).
 
 For updates, open **Marketplace → Installed → Storage Assistant**. Use **⋮ → Refresh information** if needed, select **Update**, restart Home Assistant and refresh your browser. See the [manual installation instructions](docs/guide.md#manual-installation) if you prefer a ZIP.
 
@@ -139,6 +145,8 @@ python tools/package.py
 ```
 
 The tests use a temporary Home Assistant configuration and transcribed commands. They run without a microphone, cloud API or live home. [GitHub Actions](https://github.com/markfchapman/storage-assistant/actions/workflows/validate.yml) also runs Hassfest and Marketplace validation.
+
+For each release, attach both `dist/storage_assistant.zip` and `dist/storage-assistant-<version>.zip` to the draft before publishing. Marketplace needs the first filename on every version. The second ZIP is for manual installation.
 
 ## Licence
 

@@ -454,4 +454,22 @@ The response also includes `continue_conversation`. If it is true, a follow-up r
 
 Download the installation ZIP named `storage-assistant-<version>.zip` from the [release page](https://github.com/markfchapman/storage-assistant/releases/latest) and extract it into your Home Assistant configuration directory. Check that `/config/custom_components/storage_assistant/manifest.json` exists. Restart Home Assistant and follow [Set up Assist](#set-up-assist). Back up your configuration before replacing an existing installation.
 
+The separate `storage_assistant.zip` is for Marketplace. It contains the files that go **inside** the integration folder.
+
+### Moving to Marketplace
+
+Open **Settings → Marketplace** and find **Storage Assistant** by **markfchapman**.
+
+- If you see **Installed** or **Update**, Marketplace already manages it. This includes installations originally added through HACS or **Add from link**. [Catalogue updates are automatic](https://contributors.home-assistant.io/marketplace/guides/releases/).
+- If you copied the files yourself and see **Install**, take a Home Assistant backup first. Choose **Install** on that listing and restart Home Assistant if prompted. Keep the existing entry in **Devices & services** so it retains its settings. Check your inventory after the restart.
+
+## Download and installation counts
+
+The README badges link to [the latest figures by version](https://markfchapman.github.io/storage-assistant/stats.json). GitHub Pages refreshes them twice a day.
+
+- **Marketplace ZIP downloads** counts downloads of `storage_assistant.zip` across stable releases starting with v0.21.1. Updates, repeat downloads and automated requests can all count. Manual ZIPs, video downloads and older repository archives are excluded.
+- **Reported installations** counts Home Assistant installations that share usage data and report `storage_assistant` in [Home Assistant Analytics](https://contributors.home-assistant.io/data/guides/public-data/). “Awaiting data” means the public dataset has no entry yet. The count covers only participating installations.
+
+Storage Assistant sends no usage reports of its own.
+
 [Back to Storage Assistant](../README.md)
