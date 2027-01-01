@@ -6,6 +6,15 @@ const stockTotal = item => item.spots.reduce((n,s)=>n+s.qty,0);
 const isLow = item => item.consumable && item.spots.every(s=>s.qty!=null) && stockTotal(item)<=(item.minimum??0);
 const quantity = (item,spot) => spot.qty==null?"":"× "+spot.qty+(item.unit?" "+item.unit:"");
 const splitNames = value => value.split(",").map(s=>s.trim().replace(/\s+/g," ")).filter(Boolean);
+const descriptionText = item => (item.description||"").replace(/\s+/g," ");
+const descriptionPreview = (text,query) => {
+  if(!text)return "";
+  // Keep a match deep in a long description visible in the two-line preview.
+  const hit=query?text.toLowerCase().indexOf(query):-1;
+  const start=hit>28?hit:0;
+  const preview=(start?"… ":"")+text.slice(start);
+  return `<span class="sub item-description">${esc(preview)}</span>`;
+};
 const tagChoices = items => {
   const tags=new Map();
   for(const item of Object.values(items))for(const tag of item.tags||[]){
@@ -180,6 +189,10 @@ small,.muted,.sub{color:var(--muted);font-size:13px;font-weight:450}
 .record[data-id]{position:relative}
 .record[data-id] .title{min-width:0;padding:0;text-align:left;justify-content:start;overflow-wrap:anywhere;background:none}
 .record[data-id] .title>span:last-child{min-width:0}
+.item-description{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;margin-top:2px}
+.place .title>span:last-child{min-width:0}
+.description-label{display:flex;align-items:baseline;justify-content:space-between;gap:6px}
+textarea[name="description"]{field-sizing:content;width:100%;resize:vertical;min-height:4.5em;max-height:12em;font-weight:400}
 .record[data-id] .title:after{content:"";position:absolute;inset:0}
 .batch{display:grid;grid-template-columns:minmax(0,1.3fr) 146px minmax(0,1fr);gap:16px;align-items:center}
 .batch+.batch{border-top:1px solid var(--line);margin-top:8px;padding-top:8px}
@@ -686,7 +699,7 @@ class StoragePanel extends HTMLElement {
         </section>
         <nav>${[["items","Items"],["places","Locations"],["aliases","Aliases"],["stock","Stock history"],["history","History"]].map(([tab,label])=>`<button data-tab="${tab}">${label}</button>`).join("")}</nav>
         <div class="bar">
-          <div class="search">${glyph("magnify")}<input id="q" type="search" placeholder="Items, tags or locations" aria-label="Search inventory"></div>
+          <div class="search">${glyph("magnify")}<input id="q" type="search" placeholder="Search inventory" aria-label="Search inventory"></div>
           <div class="row" id="tools"></div>
         </div>
         <section id="list"></section>
@@ -1012,7 +1025,7 @@ class StoragePanel extends HTMLElement {
     });
     this.$(".bar").hidden=this.tab==="stock";
     if(this.tab==="stock")return this.drawStock();
-    this.$("#q").placeholder={items:"Items, tags or locations",places:"Search locations and items",aliases:"Search aliases, items or locations",history:"Search changes"}[this.tab];
+    this.$("#q").placeholder={items:"Search items and details",places:"Search locations and items",aliases:"Search aliases, items or locations",history:"Search changes"}[this.tab];
     if(this.tab==="aliases")return this.aliasFilters();
     const isItem=this.tab==="items";
     const tags=isItem?tagChoices(items):[];
@@ -1113,10 +1126,12 @@ class StoragePanel extends HTMLElement {
         }
         if(this.matchesSource(spot.at)&&(search?(!here||this.contains(spot.at,here)):spot.at===here))visible.push(spot);
       }
-      if(!visible.length||!match([item.name,...item.aliases]))continue;
+      if(!visible.length)continue;
+      const description=descriptionText(item);
+      if(!match([item.name,...item.aliases,description]))continue;
       const detail=visible.map(s=>[search?this.path(s.at):"",quantity(item,s)].filter(Boolean).join(" ")).join(" · ");
       direct.push(`<button class="record place" data-item="${esc(id)}">
-        <span class="title">${this.thumbnail(item,"package-variant-closed")}${esc(item.name)}</span>
+        <span class="title">${this.thumbnail(item,"package-variant-closed")}<span>${esc(item.name)}${descriptionPreview(description,search)}</span></span>
         <span class="detail">${esc(detail)}</span>${glyph("chevron-right")}</button>`);
     }
     // Promote units in HA rooms to the root of the created view. Keep their own hierarchy.
@@ -1546,11 +1561,13 @@ class StoragePanel extends HTMLElement {
         if(!matches.length)continue;
         const spots=this.source||holding?matches:i.spots;
         const away=spots.some(p=>p.qty!==0&&p.at!==p.home);
-        if(this.query&&!search([i.name,...i.aliases,...tags].join(" "))&&
+        const description=descriptionText(i);
+        if(this.query&&!search([i.name,...i.aliases,...tags].join(" "))&&!description.toLowerCase().includes(this.query)&&
           !spots.some(p=>locationSearch(this.locationText(p.at))||locationSearch(this.locationText(p.home))))continue;
         rows.push(`<div class="record" data-id="${esc(id)}">
           <button class="title" data-item="${esc(id)}">${this.thumbnail(i,"package-variant-closed",away)}
           <span>${esc(i.name)}${isLow(i)?` <span class="stock-badge">${stockTotal(i)?"Low stock":"Out of stock"}</span>`:""}${spots.length>1?`<span class="sub">${spots.length} locations</span>`:""}
+            ${descriptionPreview(description,this.query)}
             ${tags.length?`<span class="tags">${tags.map(tag=>`<span class="tag">${esc(tag)}</span>`).join("")}</span>`:""}</span></button>
           ${i.consumable?`<button data-stock-history="${esc(id)}" title="View stock history" aria-label="View stock history for ${esc(i.name)}" class="item-type consumable">Consumable${glyph("chart-line")}</button>`:
             '<span class="item-type reusable">Reusable</span>'}
@@ -1935,6 +1952,8 @@ class StoragePanel extends HTMLElement {
       <button type="button" class="icon" id="close" title="Close">${glyph("close")}</button></div>
       ${room?`<p class="muted">Room names are managed in Home Assistant under Areas.</p>`:""}
       <label>Name<input class="field" name="title" ${room?"readonly":"autofocus required maxlength=120"} placeholder="${isItem?"e.g. Spare keys":"e.g. Kitchen drawer"}" value="${esc(record.name)}"></label>
+      ${isItem?`<label><span class="description-label">Description (optional)<small id="description-count" aria-hidden="true"></small></span>
+        <textarea class="field" name="description" maxlength="1000" rows="2" placeholder="Model number, compatible devices or other notes">${esc(record.description)}</textarea></label>`:""}
       ${room&&record.area_aliases?.length?`<p class="muted">Also known as ${esc(record.area_aliases.join(", "))}</p>`:""}
       <label>Other names for voice searches<input class="field" name="aliases" placeholder="Separate with commas" value="${esc(record.aliases?.join(", "))}"></label>
       ${isItem?"":aliasChoice}
@@ -2032,6 +2051,10 @@ class StoragePanel extends HTMLElement {
       };
     };
     if(isItem){
+      const description=form.elements.description;
+      const updateCount=()=>{this.$("#description-count").textContent=`${description.textLength} / ${description.maxLength}`};
+      description.oninput=updateCount;
+      updateCount();
       const input=form.elements.tags,choices=this.$("#tag-choices");
       const tags=tagChoices(this.data.items);
       if(tags.length){
@@ -2130,6 +2153,7 @@ class StoragePanel extends HTMLElement {
       if(id)fields.identifier=id;
       if(photo!==record.photo)fields.photo=photo;
       if(isItem){
+        fields.description=data.get("description").trim();
         fields.tags=splitNames(data.get("tags"));
         fields.consumable=data.get("itemType")==="consumable";
         if(fields.consumable)Object.assign(fields,{

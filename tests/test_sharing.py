@@ -52,7 +52,12 @@ async def test_household_read_only_labels():
         aliases=["Secret drawer"],
         display_alias="Secret drawer",
     )
-    inv.item("keys").update(aliases=["secret"], photo="private", tags=["Camping"])
+    inv.item("keys").update(
+        aliases=["secret"],
+        photo="private",
+        tags=["Camping"],
+        description="Private note",
+    )
     before = deepcopy(manager.data)
     request = websocket_contents._ws_schema(
         {"id": 1, "type": DOMAIN + "/contents", "location": label}
@@ -153,7 +158,9 @@ def test_item_panel_schema_validates_tags_and_stock_steps():
             }
         )
 
-    request("save", tags=["Camping", "Prepping"])
+    request("save", tags=["Camping", "Prepping"], description="Spare batteries")
+    with pytest.raises(vol.Invalid):
+        request("save", description=["wrong type"])
     request("adjust_stock", operation="use", identifier="item", location_id="office")
     with pytest.raises(vol.Invalid):
         request("save", tags=[True])

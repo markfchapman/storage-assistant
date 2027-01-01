@@ -509,6 +509,25 @@ test("one stock delta per pending request, location choice, stale updates and er
   card.disconnectedCallback();
 });
 
+test("descriptions are searchable in Items and Locations and rendered as plain text",()=>{
+  const {panel,list}=fixture();
+  panel.tab="items";
+  panel.drawList();
+  assert.doesNotMatch(list.innerHTML,/item-description/);
+  panel.data.items.keys.description="Spare key. ".repeat(30)+"Garage\nDoor </textarea><b>12 & 13</b>";
+  for(const tab of ["items","places"]){
+    panel.tab=tab;
+    panel.query="garage door";
+    panel.drawList();
+    assert.match(list.innerHTML,/data-item="keys"/);
+    assert.match(list.innerHTML,/item-description">….*Garage Door &lt;\/textarea&gt;&lt;b&gt;12 &amp; 13/);
+    assert.doesNotMatch(list.innerHTML,/<\/textarea>/);
+    panel.query="unrelated";
+    panel.drawList();
+    assert.doesNotMatch(list.innerHTML,/data-item="keys"/);
+  }
+});
+
 test("tag search and exact tag filter work with multiple locations, types and escaping",()=>{
   const {panel,list}=fixture();
   panel.tab="items";

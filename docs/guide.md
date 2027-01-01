@@ -112,6 +112,14 @@ Or start directly with **“Start tidying in Parts Rack drawer D1.”** Use comm
 
 Follow-ups use the same Assist conversation and device. They expire after four minutes of inactivity or a restart. If a speaker starts a new conversation instead, use an explicit single sentence such as “Also store resistors in D2”. The sidebar also supports follow-ups.
 
+## Item descriptions
+
+Under **Items**, open an item or choose **Add item**. Enter up to 1,000 characters in **Description** and select **Save item**. You can use several lines for details such as a part number, compatible devices or which accessories belong with a tool.
+
+For example, give your CR2032 batteries the description “Fits the kitchen scales and car key”. Search for **kitchen scales** under **Items** or **Locations** to find them later. Open the item to read the full text. To remove the description, clear the field and save.
+
+Descriptions are included in the administrator’s JSON export. They stay out of household QR scans, sensor attributes and voice replies. Use **Other names for voice searches** for names you want Assist to recognise.
+
 ## Consumables and low stock
 
 Existing items start as **Reusable**. Keep this setting for tools, keys and other things you move around. Choose **Consumable** for supplies such as batteries, coffee pods or printer paper. This keeps the item, photo, aliases and storage locations even when you use the last one.

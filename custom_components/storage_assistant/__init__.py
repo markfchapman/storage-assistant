@@ -156,6 +156,7 @@ _FIELDS = {
     vol.Optional("name"): str,
     vol.Optional("parent"): str,
     vol.Optional("photo"): str,
+    vol.Optional("description"): str,
     vol.Optional("aliases"): [str],
     vol.Optional("display_alias"): str,
     vol.Optional("tags"): [str],

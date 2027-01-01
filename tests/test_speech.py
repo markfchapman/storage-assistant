@@ -1363,6 +1363,55 @@ async def test_checkout_means_consume_only_for_supplies(manager, say):
     assert "5 AA batteries" in (await say("How many AA batteries do I have?")).text
 
 
+@pytest.mark.parametrize("consumable", [False, True])
+async def test_item_description_lifecycle(manager, say, consumable):
+    await manager.sync_areas({"office": ("Office", []), "hall": ("Hall", [])})
+    room = Inventory(manager.data).resolve("Office")
+    fields = {
+        "kind": "items",
+        "name": "Batteries",
+        "consumable": consumable,
+        "spots": [{"at": room, "home": room, "qty": 4}],
+    }
+
+    async def save(**changes):
+        await manager.edit(
+            "save", {**fields, **changes}, "panel", manager.data["revision"]
+        )
+
+    note = "For the kitchen scales\nModel AB-123 & spares"
+    await save(description="  " + note.replace("\n", "\r\n") + "  ")
+    iid = Inventory(manager.data).item_id("Batteries")
+    fields["identifier"] = iid
+    stored = Manager(manager.store, deepcopy(manager.store.data))
+    assert stored.data["items"][iid]["description"] == note
+    assert "AB-123" not in str(manager.data["history"])
+    assert "AB-123" not in (await say("Find batteries")).text
+    await save(tags=["Household"])
+    assert manager.data["items"][iid]["description"] == note
+    history = deepcopy(manager.data.get("stock_history"))
+    await save(description="a" * 1000)
+    assert manager.data["items"][iid]["description"] == "a" * 1000
+    before = deepcopy(manager.data)
+    with pytest.raises(Problem, match="1,000"):
+        await save(description="b" * 1001)
+    with pytest.raises(Problem, match="only be saved on items"):
+        await save(kind="places", description="Office")
+    assert manager.data == before
+    await manager.command("undo", "panel")
+    assert manager.data["items"][iid]["description"] == note
+    assert manager.data.get("stock_history") == history
+    await say("Move batteries to Hall")
+    assert manager.data["items"][iid]["spots"][0]["at"] == Inventory(
+        manager.data
+    ).resolve("Hall")
+    assert manager.data["items"][iid]["description"] == note
+    fields["spots"] = manager.data["items"][iid]["spots"]
+    await save(description=" \n ")
+    assert "description" not in manager.data["items"][iid]
+    assert manager.data.get("stock_history") == history
+
+
 async def test_tag_edit_lookup_and_undo(manager, say):
     await say("Store Torch in Toolbox")
     await say("Also store Torch in Hall")

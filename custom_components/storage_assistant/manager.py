@@ -239,6 +239,8 @@ class Manager:
             if kind not in ("places", "items"):
                 raise Problem("Unknown record type.")
             identifier = fields.get("identifier")
+            if "description" in fields and (kind != "items" or command != "save"):
+                raise Problem("Descriptions can only be saved on items.")
             if "display_alias" in fields and (
                 kind != "places" or command not in ("save", "add_alias", "edit_alias")
             ):
@@ -310,6 +312,19 @@ class Manager:
                 )
                 if kind == "items":
                     item = inv.items[identifier]
+                    if "description" in fields:
+                        # Older panels omit this field. Only an explicit blank clears it.
+                        description = (
+                            fields["description"].replace("\r\n", "\n").strip()
+                        )
+                        if len(description) > 1000:
+                            raise Problem(
+                                "Use up to 1,000 characters for the description."
+                            )
+                        if description:
+                            item["description"] = description
+                        else:
+                            item.pop("description", None)
                     if "tags" in fields:
                         item["tags"] = item_tags(fields["tags"])
                     configure_stock(item, fields)
