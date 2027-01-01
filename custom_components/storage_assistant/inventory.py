@@ -68,6 +68,16 @@ def clean(text: str) -> str:
     return " ".join(text.replace("’", "'").strip(" \t.,!?").split())
 
 
+def item_description(text, *, required=False):
+    """Use the same plain text limits for the editor and dictation."""
+    text = text.replace("\r\n", "\n").replace("\r", "\n").strip()
+    if required and not text:
+        raise Problem("Please provide the text for the item description.")
+    if len(text) > 1000:
+        raise Problem("Use up to 1,000 characters for the description.")
+    return text
+
+
 def item_tags(values):
     """Keep display spelling and order without creating duplicate group names."""
     tags = {}
@@ -754,6 +764,48 @@ class Inventory:
             else "is"
         )
         return f"Your {title} {verb} in {spoken(spot(s) for s in spots)}."
+
+    def update_description(self, text, operation, description):
+        """Write only to an exact saved name or alias. Never echo private notes."""
+        item = self.item(text)
+        current = item.get("description", "")
+        description = item_description(description, required=True)
+        if operation == "append":
+            # A repeated tool call must not append the same line twice.
+            if current == description or current.endswith("\n" + description):
+                return f"That text is already in the description for {item['name']}."
+            description = item_description(current + "\n" + description)
+        elif operation != "set":
+            raise Problem("Choose whether to set or append to the description.")
+        if description == current:
+            return f"The description for {item['name']} is unchanged."
+        item["description"] = description
+        return f"Updated the description for {item['name']}."
+
+    def search_descriptions(self, query):
+        """Match spoken keywords locally, returning only normal inventory results."""
+
+        def words(text):
+            # Match 18V and 18 V alike, keeping AA distinct from AAA and 18 from 180.
+            return set(re.findall(r"[^\W\d_]+|\d+", text.casefold()))
+
+        terms = words(query)
+        if not terms:
+            raise Problem("Give a word or model number to search for.")
+        matches = [
+            item
+            for item in self.items.values()
+            if item.get("description") and terms <= words(item["description"])
+        ]
+        if not matches:
+            return "No item descriptions matched those words."
+        matches.sort(key=lambda item: key(item["name"]))
+        result = " ".join(self.describe(item) for item in matches[:10])
+        if len(matches) > 10:
+            result += (
+                f" Plus {len(matches) - 10} more matches. Try more specific words."
+            )
+        return result
 
     def update_tags(self, text, operation, values):
         """Apply only the named changes to one saved item, never a spelling guess."""

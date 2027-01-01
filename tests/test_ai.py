@@ -62,7 +62,9 @@ async def test_discovery_and_authorisation(setup):
             openapi_version="3.1.0",
         )
         assert schema["type"] == "object"
-        assert t.annotations.read_only == (t.permission == "allow_lookup")
+        assert t.annotations.read_only == (
+            t.permission in ("allow_lookup", "allow_description_search")
+        )
         assert t.name.startswith("storage_assistant__") and t.integration == DOMAIN
         assert not t.annotations.open_world
     assert not llm.async_get_tools(hass, ctx, ai.LLM_API_HOME_ASSISTANT)
@@ -76,6 +78,9 @@ async def test_discovery_and_authorisation(setup):
     for permission in AI_PERMISSIONS:
         manager.options = {"fallback": AGENT, permission: True}
         tools = llm.async_get_tools(hass, ctx, ai.LLM_API_ASSIST)
+        if permission == "allow_description_search":
+            assert not tools  # Search results also disclose quantities and locations.
+            continue
         assert {t.name for t in tools.tools} == {
             t.name for t in enabled.tools if t.permission == permission
         }
@@ -85,6 +90,133 @@ async def test_discovery_and_authorisation(setup):
         res = await call(t.action)
         assert res.error and "not enabled" in res.data["error"]
     assert manager.data["revision"] == 0
+
+
+async def test_description_tool_permissions_and_cached_calls(setup):
+    hass, manager, ctx, call = setup
+    await manager.command("Store torch in Garage", "demo")
+    edit = dict(item="Torch", operation="set", description="Uses AA cells.")
+    manager.options = {"fallback": AGENT, "allow_descriptions": True}
+    enabled = llm.async_get_tools(hass, ctx, ai.LLM_API_ASSIST)
+    assert [t.action for t in enabled.tools] == ["update_description"]
+    assert (await call("update_description", **edit)).data["changed"]
+    before = deepcopy(manager.data)
+    assert (await call("search_descriptions", query="cells")).error
+    manager.options = {"fallback": AGENT, "allow_lookup": True}
+    assert (await call("search_descriptions", query="cells")).error
+    assert "cells" not in (await call("find", item="torch")).data["result"]
+    manager.options["allow_description_search"] = True
+    assert (await call("update_description", **edit)).error
+    assert "Garage" in (await call("search_descriptions", query="cells")).data["result"]
+    other = replace(ctx, agent_id="conversation.other")
+    assert (await call("search_descriptions", other, query="cells")).error
+    manager.options["allow_lookup"] = False
+    assert (await call("search_descriptions", query="cells")).error
+    assert manager.data == before
+
+
+async def test_dictated_notes_preserve_text_and_reject_bad_writes(setup):
+    _, manager, _, call = setup
+    await manager.command("Store Torch in Office", "demo")
+    inv = Inventory(manager.data)
+    inv.item("Torch")["aliases"] = ["Flashlight"]
+
+    async def edit(text, operation="append", item="the flashlight"):
+        return await call(
+            "update_description", item=item, operation=operation, description=text
+        )
+
+    note = "Fits the kitchen scales.\n" + "Use AA cells! " * 12
+    added = await edit(note)
+    assert added.data["changed"] and "Torch" in added.data["result"]
+    assert "scales" not in str(added.data) + str(manager.data["history"])
+    assert (await edit("Check the charger!")).data["changed"]
+    current = Inventory(manager.data).item("Torch")
+    assert current["description"] == note.strip() + "\nCheck the charger!"
+    saved = deepcopy(manager.data)
+    assert not (await edit("Check the charger!")).data["changed"]
+    for invalid in (
+        await edit("a" * 1000),
+        await edit("b" * 1001, "set"),
+        await edit(" \n", "set"),
+        await edit("Test", "delete"),
+        await edit("Test", item="Torhc"),
+        await edit("Test", item="Missing"),
+        await edit(123),
+    ):
+        assert invalid.error
+    assert manager.data == saved
+    assert (await edit("Model 123.", "set")).data["changed"]
+    assert Inventory(manager.data).item("Torch") == {
+        **current,
+        "description": "Model 123.",
+    }
+    assert not (await edit("Model 123.", "set")).data["changed"]
+
+
+async def test_description_matches_return_inventory_without_notes(setup):
+    _, manager, _, call = setup
+    await call(
+        "store",
+        item="Cells",
+        quantity=4,
+        consumable=True,
+        location="Office",
+        description="Kitchen wall scales. AA 18V. Private details.",
+    )
+    await call(
+        "store",
+        item="Adapter",
+        location="Garage",
+        description="For the kitchen scales\nAAA 180V. Private details.",
+    )
+    await call("store", item="Kitchen scales", location="Pantry")
+    await call("store", item="Adapter", location="Hall", additional=True)
+    before = deepcopy(manager.data)
+    result = (await call("search_descriptions", query="SCALES, kitchen")).data["result"]
+    assert all(
+        word in result for word in ("4 Cells", "Office", "Adapter", "Garage", "Hall")
+    )
+    assert "Private" not in result and "Pantry" not in result
+    assert result.count("Adapter") == 1
+    for query in ("AA", "18 V"):
+        result = (await call("search_descriptions", query=query)).data["result"]
+        assert "Cells" in result and "Adapter" not in result
+    assert (
+        "No item"
+        in (await call("search_descriptions", query="scales watch")).data["result"]
+    )
+    for query in ("", "----", 2, "a" * 121):
+        assert (await call("search_descriptions", query=query)).error
+    assert manager.data == before
+
+
+async def test_store_with_description_is_atomic_and_never_replaces_notes(setup):
+    _, manager, _, call = setup
+    args = dict(
+        item="Torch",
+        location="Office",
+        tags=["camping"],
+        description="Uses two AA cells.",
+    )
+    before = deepcopy(manager.data)
+    manager.options["allow_descriptions"] = False
+    assert (await call("store", **args)).error
+    manager.options["allow_descriptions"] = True
+    for note in (" ", "a" * 1001, False):
+        assert (await call("store", **{**args, "description": note})).error
+    assert manager.data == before
+    assert (await call("store", **args)).data["changed"]
+    assert manager.data["revision"] == before["revision"] + 1
+    item = Inventory(manager.data).item("Torch")
+    assert item["description"] == args["description"] and item["tags"] == args["tags"]
+    saved = deepcopy(manager.data)
+    assert (
+        await call(
+            "store", item="Torch", location="Loft", additional=True, description="New"
+        )
+    ).error
+    assert manager.data == saved
 
 
 async def test_store_and_relocate(setup):
@@ -840,6 +972,35 @@ async def test_store_tag_followups_for_supplies_and_moves(setup):
     item = Inventory(manager.data).item("Batteries")
     assert item["tags"] == ["First Aid", "Camping", "Travel"]
     assert [s["qty"] for s in item["spots"]] == [6, 2]
+
+
+async def test_store_description_correction_rechecks_permission(setup, correction_chat):
+    _, manager, _, _ = setup
+    before = deepcopy(manager.data)
+    args = dict(item="Torch", location="Calax A1", description="Uses two AA cells.")
+    text = "Store the torch in Calax A1 with the description uses two AA cells"
+    incomplete = await correction_chat(
+        text, "store", item="Torch", location="Kallax A1"
+    )
+    assert incomplete.error and "description" in incomplete.data["error"]
+    malformed = await correction_chat(
+        text,
+        "store",
+        item="Torch",
+        location="Kallax A1 with the description uses two AA cells",
+    )
+    assert malformed.error
+    assert manager.data == before
+    assert (await correction_chat(text, "store", **args)).data["confirm_alias"]
+    manager.options["allow_descriptions"] = False
+    assert (await correction_chat("yes")).error
+    assert manager.data == before
+    manager.options["allow_descriptions"] = True
+    assert (await correction_chat(text, "store", **args)).data["confirm_alias"]
+    result = await correction_chat("yes")
+    assert result.data["alias_saved"] and result.data["changed"]
+    assert Inventory(manager.data).item("Torch")["description"] == args["description"]
+    assert manager.data["revision"] == before["revision"] + 1
 
 
 async def test_store_tag_correction_retains_request_and_rechecks_permission(

@@ -3,12 +3,14 @@
 DOMAIN = "storage_assistant"
 TITLE = "Storage Assistant"
 PANEL = "storage-assistant"
-VERSION = "0.24.0"
+VERSION = "0.25.0"
 HOUSEHOLD_SCANS = "allow_household_scans"
 EXPOSE_CONSUMABLES = "expose_consumables"
 
 AI_PERMISSIONS = (
     "allow_lookup",
+    "allow_description_search",
+    "allow_descriptions",
     "allow_learn",
     "allow_add",
     "allow_locations",

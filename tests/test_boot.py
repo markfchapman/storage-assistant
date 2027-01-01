@@ -74,6 +74,8 @@ async def test_config_flow_and_agent(tmp_path, monkeypatch):
         assert created["type"] == "create_entry", created
         entry = created["result"]
         assert entry.options["allow_tags"] is False
+        assert entry.options["allow_descriptions"] is False
+        assert entry.options["allow_description_search"] is False
         await hass.async_block_till_done()
         assert entry.state.value == "loaded", entry.reason
 
@@ -300,6 +302,32 @@ async def test_config_flow_and_agent(tmp_path, monkeypatch):
         assert (await change_tags("remove", ["camping"])).data["changed"]
         manager.options["allow_tags"] = False
         assert (await change_tags("remove", ["prepping"])).error
+
+        manager.options.update(
+            allow_lookup=True, allow_description_search=True, allow_descriptions=True
+        )
+        api = await llm_helpers.async_get_api(
+            hass, llm_helpers.LLM_API_ASSIST, ai_context
+        )
+        edit = llm_helpers.ToolInput(
+            tool_name="storage_assistant__update_description",
+            tool_args={
+                "item": "soldering tips",
+                "operation": "append",
+                "description": "For the temperature controlled iron.",
+            },
+        )
+        assert (await api.async_call_tool(edit)).data["changed"]
+        search = llm_helpers.ToolInput(
+            tool_name="storage_assistant__search_descriptions",
+            tool_args={"query": "temperature iron"},
+        )
+        found = (await api.async_call_tool(search)).data["result"]
+        assert "soldering tips" in found and "Workshop" in found
+        assert "controlled" not in found
+        manager.options.update(allow_descriptions=False, allow_description_search=False)
+        assert (await api.async_call_tool(edit)).error
+        assert (await api.async_call_tool(search)).error
 
         # A voice device in Workshop can use the existing cabinet even with
         # location creation disabled. Studio has its own similarly named unit.

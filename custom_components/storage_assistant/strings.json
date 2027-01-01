@@ -4,12 +4,14 @@
     "step": {
       "user": {
         "title": "Sharing, sensors and voice permissions",
-        "description": "Label sharing is independent of voice permissions. To use an AI agent in Assist, select the same agent below and enable Device control in its AI tools. Everyone using that agent shares its permissions. Its provider may receive inventory names, tags, locations and counts.",
+        "description": "Label sharing is independent of voice permissions. To use an AI agent in Assist, select the same agent below and enable Device control in its AI tools. Everyone using that agent shares its permissions. Its provider may receive spoken requests, dictated notes, inventory names, tags, locations and counts.",
         "data": {
           "allow_household_scans": "Allow household label scans",
           "expose_consumables": "Expose consumables as sensors",
           "fallback": "Conversation agent",
           "allow_lookup": "Search inventory",
+          "allow_description_search": "Search item descriptions",
+          "allow_descriptions": "Change item descriptions",
           "allow_learn": "Learn confirmed aliases",
           "allow_add": "Add items",
           "allow_locations": "Create locations",
@@ -23,6 +25,8 @@
           "expose_consumables": "Create a read-only quantity sensor for every consumable, including future items. People with access to these entities can see names, units, totals and reorder levels. Home Assistant may keep history. Use Dashboard card in the sidebar for a ready-made stock table.",
           "fallback": "Only this agent gets the enabled tools. It also handles other questions if you use Storage Assistant as your main agent.",
           "allow_lookup": "Find items by name or tag, check locations and list low stock or things to put away.",
+          "allow_description_search": "Search saved descriptions for keywords. Requires Search inventory. The agent gets matching items, quantities and locations without the full notes.",
+          "allow_descriptions": "Add to or replace an item's description by voice. Enable Add items as well to store a new item with a description.",
           "allow_learn": "Ask before saving a spoken spelling for an existing item or storage location. Applies to the local assistant and sidebar too. AI agents also need Search inventory. No new locations are created.",
           "allow_add": "Store one item or a list at one location, including initial counts and additional batches. Enable Create locations to use new locations by voice.",
           "allow_locations": "Create storage locations and compartment grids, including during an add or move. Home Assistant areas are unchanged.",
@@ -41,12 +45,14 @@
     "step": {
       "init": {
         "title": "Sharing, sensors and voice permissions",
-        "description": "Label sharing is independent of voice permissions. To use an AI agent in Assist, select the same agent below and enable Device control in its AI tools. Everyone using that agent shares its permissions. Its provider may receive inventory names, tags, locations and counts.",
+        "description": "Label sharing is independent of voice permissions. To use an AI agent in Assist, select the same agent below and enable Device control in its AI tools. Everyone using that agent shares its permissions. Its provider may receive spoken requests, dictated notes, inventory names, tags, locations and counts.",
         "data": {
           "allow_household_scans": "Allow household label scans",
           "expose_consumables": "Expose consumables as sensors",
           "fallback": "Conversation agent",
           "allow_lookup": "Search inventory",
+          "allow_description_search": "Search item descriptions",
+          "allow_descriptions": "Change item descriptions",
           "allow_learn": "Learn confirmed aliases",
           "allow_add": "Add items",
           "allow_locations": "Create locations",
@@ -60,6 +66,8 @@
           "expose_consumables": "Create a read-only quantity sensor for every consumable, including future items. People with access to these entities can see names, units, totals and reorder levels. Home Assistant may keep history. Use Dashboard card in the sidebar for a ready-made stock table.",
           "fallback": "Only this agent gets the enabled tools. It also handles other questions if you use Storage Assistant as your main agent.",
           "allow_lookup": "Find items by name or tag, check locations and list low stock or things to put away.",
+          "allow_description_search": "Search saved descriptions for keywords. Requires Search inventory. The agent gets matching items, quantities and locations without the full notes.",
+          "allow_descriptions": "Add to or replace an item's description by voice. Enable Add items as well to store a new item with a description.",
           "allow_learn": "Ask before saving a spoken spelling for an existing item or storage location. Applies to the local assistant and sidebar too. AI agents also need Search inventory. No new locations are created.",
           "allow_add": "Store one item or a list at one location, including initial counts and additional batches. Enable Create locations to use new locations by voice.",
           "allow_locations": "Create storage locations and compartment grids, including during an add or move. Home Assistant areas are unchanged.",

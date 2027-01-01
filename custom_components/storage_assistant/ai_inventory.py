@@ -80,6 +80,8 @@ def offer_alias(manager, inv, owner, turn, area_id, action, args):
 
 
 def lookup(inv, action, args):
+    if action == "search_descriptions":
+        return {"result": inv.search_descriptions(args["query"])}
     if action == "tagged":
         return {"result": inv.tagged(args["tag"])}
     if action == "low_stock":
@@ -212,6 +214,10 @@ def apply_change(manager, inv, action, args, owner, turn):
     """Apply a single authorised operation to an isolated draft."""
     if action == "create_location":
         return create_location(inv, args)
+    if action == "update_description":
+        return Reply(
+            inv.update_description(args["item"], args["operation"], args["description"])
+        )
     if action == "update_tags":
         message, _ = inv.update_tags(args["item"], args["operation"], args["tags"])
         return Reply(message)
@@ -221,6 +227,14 @@ def apply_change(manager, inv, action, args, owner, turn):
         return delete_item(manager, inv, args["item"], owner, turn)
 
     if action == "store":
+        if "description" in args:
+            # Confirmation of an alias can resume a previously authorised request.
+            if manager.options.get("allow_descriptions") is not True:
+                raise Problem("Enable Change item descriptions first. Nothing changed.")
+            if inv.item_id(args["item"]):
+                raise Problem(
+                    "This item already exists. Use update_description to edit it. Nothing changed."
+                )
         request = Request(
             "add" if args.get("additional") else "store",
             name(args["item"]),
@@ -310,6 +324,9 @@ def apply_change(manager, inv, action, args, owner, turn):
     reply = Dialogue(
         inv, session, allow_tags=manager.options.get("allow_tags") is True
     ).run(request)
+    if action == "store" and "description" in args and not reply.follow_up:
+        note = inv.update_description(request.item, "set", args["description"])
+        return Reply(f"{reply.text} {note}")
     subject = request.items[session.item_index].item if request.items else "That item"
     if session.question == "move_add":
         options = (

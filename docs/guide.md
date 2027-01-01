@@ -28,6 +28,8 @@ All optional permissions are off on a new installation. Everyone using the selec
 | Permission | What the selected agent can do |
 | --- | --- |
 | Search inventory | Find items and counts, list items by tag, check saved storage units and compartments including empty ones, see their contents, check low stock and list things to put away. |
+| Search item descriptions | Search the saved notes for keywords. Also requires **Search inventory**. Returns matching names, counts and locations. |
+| Change item descriptions | Add a note to an existing description or replace its text. Enable **Add items** too to store a new item and its description in one request. |
 | Learn confirmed aliases | Offer to remember another spelling of an existing item or storage location. AI agents also need **Search inventory**. This switch applies to the local agent and sidebar command box too. |
 | Add items | Record an item, a list of items at one location or another batch. Each item can have an initial count. If an item is already elsewhere, the agent receives a follow-up question. |
 | Create locations | Create storage locations and compartment grids, including missing locations during an add or move. Leave this off to restrict those operations to existing locations. |
@@ -118,7 +120,26 @@ Under **Items**, open an item or choose **Add item**. Enter up to 1,000 characte
 
 For example, give your CR2032 batteries the description “Fits the kitchen scales and car key”. Search for **kitchen scales** under **Items** or **Locations** to find them later. Open the item to read the full text. To remove the description, clear the field and save.
 
-Descriptions are included in the administrator’s JSON export. They stay out of household QR scans, sensor attributes and voice replies. Use **Other names for voice searches** for names you want Assist to recognise.
+Descriptions are included in the administrator’s JSON export. They stay out of household QR scans and sensor attributes. Use **Other names for voice searches** for names you want Assist to recognise.
+
+### Use descriptions with ChatGPT
+
+1. Follow [Keep ChatGPT as the main assistant](#keep-chatgpt-as-the-main-assistant) to enable **Device control**.
+2. Open **Settings → Devices & services → Storage Assistant** and select the configuration cog. Choose the OpenAI Conversation agent used by your speaker.
+3. Turn on **Search inventory** and **Search item descriptions** for keyword searches. Enable **Change item descriptions** to dictate notes. The two description switches start off, including when upgrading.
+4. Save and start a new Assist conversation.
+
+| Try saying | What happens |
+| --- | --- |
+| “Set the description of CR2032 to ‘Fits the kitchen scales’.” | Sets the entire description on the saved item. |
+| “Add a note to CR2032 saying ‘Also fits the car key’.” | Keeps the existing text and adds a new line. |
+| “Replace the description of the torch with ‘Rechargeable, USB-C, blue case’.” | Replaces the existing text. Use the saved name or an alias. |
+| “Which batteries have ‘kitchen scales’ in their description?” | Finds matching items and reports their locations and counts. |
+| “Store the head torch in Kallax A1 with the description ‘Takes three AAA batteries’.” | Saves one new item and its description together. Requires **Add items** and **Change item descriptions**. |
+
+The search looks for all the supplied keywords in any order, ignoring case. It returns up to ten matches. Try specific words or a model number to narrow the results. A match means the description mentions those words. It does not verify that a part fits a device.
+
+Anyone using the selected agent can use its enabled permissions. Your provider may receive what you say, including dictated notes. Storage Assistant searches locally and returns matches without quoting the saved descriptions. Voice edits apply to the whole item across locations, with a 1,000-character limit including existing text. Clear a description in the item editor.
 
 ## Consumables and low stock
 

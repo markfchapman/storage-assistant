@@ -13,6 +13,7 @@ from .inventory import (
     Problem,
     blank,
     cell_label,
+    item_description,
     item_tags,
     key,
     new_id,
@@ -314,13 +315,7 @@ class Manager:
                     item = inv.items[identifier]
                     if "description" in fields:
                         # Older panels omit this field. Only an explicit blank clears it.
-                        description = (
-                            fields["description"].replace("\r\n", "\n").strip()
-                        )
-                        if len(description) > 1000:
-                            raise Problem(
-                                "Use up to 1,000 characters for the description."
-                            )
+                        description = item_description(fields["description"])
                         if description:
                             item["description"] = description
                         else:
