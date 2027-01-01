@@ -41,18 +41,22 @@ jobs:
       - name: Assemble player with verified release videos
         shell: bash
         run: |
-          cp docs/demos/{index.html,style.css,player.js,tour.png,camping.png,zombies.png,zombies.vtt} _site/
+          cp docs/demos/{index.html,style.css,player.js,*.png,short-*.jpg,zombies.vtt} _site/
           cp custom_components/storage_assistant/brand/icon.png _site/
           mkdir -p films
           cd films
-          # Reuse verified films on badge refreshes instead of downloading them each time.
+          # Paths in the checksum file include the release that owns each film.
           while read -r checksum film; do
+            [[ "$film" =~ ^v[0-9]+\.[0-9]+\.[0-9]+/Storage-Assistant-[a-zA-Z0-9-]+\.mp4$ ]] || exit 1
             if [[ -f "$film" ]]; then continue; fi
+            mkdir -p "${film%/*}"
             curl --fail --location --retry 3 --silent --show-error \
-              "https://github.com/$GITHUB_REPOSITORY/releases/download/v0.21.0/$film" -o "$film"
+              "https://github.com/$GITHUB_REPOSITORY/releases/download/$film" -o "$film"
           done < ../docs/demos/films.sha256
           sha256sum --check ../docs/demos/films.sha256
-          cp Storage-Assistant-*.mp4 ../_site/
+          while read -r checksum film; do
+            cp "$film" ../_site/
+          done < ../docs/demos/films.sha256
       - uses: actions/upload-pages-artifact@v5
         with:
           path: _site

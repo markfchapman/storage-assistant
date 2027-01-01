@@ -1,8 +1,8 @@
 # Storage Assistant
 
-**“Where did I put the multimeter?”** It’s in the office. It usually lives in the red toolbox in the garage.
+**“Where did I put the multimeter?”** It’s in the garage. It usually lives in drawer C1 in the office.
 
-Tell Home Assistant where you put things, ask where they are and see what needs putting away. Storage Assistant keeps one shared household inventory with a current location and a usual home for each item. Use Assist by voice or type the same commands in the sidebar.
+Tell Home Assistant where you put things and ask where they are. Storage Assistant keeps a shared household inventory with a current location and a usual home for each item. Give drawers familiar names, search notes to find the right spare part and see how quickly you use supplies.
 
 **Home Assistant 2026.12 or newer** · English commands · Optional photos and quantities
 
@@ -20,15 +20,15 @@ Tell Home Assistant where you put things, ask where they are and see what needs 
 
 ## Watch Storage Assistant in action
 
-[![Silent preview showing how to find a multimeter by voice and use one AA battery from the dashboard](docs/demos/preview.gif)](https://markfchapman.github.io/storage-assistant/#tour)
+Start with the guided tour or pick a story. Each demo uses a sample inventory and comes in [widescreen](https://markfchapman.github.io/storage-assistant/#tour) and [vertical format](https://markfchapman.github.io/storage-assistant/#shorts-tour).
 
-Take the guided tour, pack for a camping trip or find the batteries before the zombies get in. Choose a film to watch in your browser.
+| [![Guided tour, 1 minute 48 seconds](docs/demos/tour.png)](https://markfchapman.github.io/storage-assistant/#tour) | [![What are these batteries for? 1 minute 24 seconds](docs/demos/batteries.png)](https://markfchapman.github.io/storage-assistant/#batteries) |
+| --- | --- |
+| **Guided tour · 1:48**<br>Set up a unit, find a multimeter and check how many batteries you used in 30 days. | **What are these batteries for? · 1:24**<br>Find the right cell for the kitchen scales, then check 90 days of stock history. |
+| [![Camping trip, 1 minute](docs/demos/camping.png)](https://markfchapman.github.io/storage-assistant/#camping) | [![Zombie apocalypse, 1 minute 20 seconds, English captions](docs/demos/zombies.png)](https://markfchapman.github.io/storage-assistant/#zombies) |
+| **Camping trip · 1:00**<br>Store three items with one command and find them again by tag when it’s time to pack. | **Zombie apocalypse · 1:20 · English captions**<br>Find emergency supplies and update the shopping list before the zombies get in. |
 
-<p align="center">
-  <a href="https://markfchapman.github.io/storage-assistant/#tour"><img src="docs/demos/tour.png" width="32%" alt="Watch the guided tour, 1 minute 12 seconds"></a>
-  <a href="https://markfchapman.github.io/storage-assistant/#camping"><img src="docs/demos/camping.png" width="32%" alt="Watch the camping trip, 1 minute"></a>
-  <a href="https://markfchapman.github.io/storage-assistant/#zombies"><img src="docs/demos/zombies.png" width="32%" alt="Watch the zombie apocalypse, 1 minute 20 seconds, with English captions"></a>
-</p>
+[Download all four Shorts (ZIP, 46 MB)](https://github.com/markfchapman/storage-assistant/releases/download/v0.25.0/Storage-Assistant-YouTube-Shorts.zip) · Editable HyperFrames projects for the [tour and battery film](https://github.com/markfchapman/storage-assistant/releases/download/v0.25.0/Storage-Assistant-Editable-Projects.zip) and [all four Shorts](https://github.com/markfchapman/storage-assistant/releases/download/v0.25.0/Storage-Assistant-Shorts-Editable.zip)
 
 ## Install with Marketplace
 
@@ -44,7 +44,7 @@ For updates, open **Marketplace → Installed → Storage Assistant**. Use **⋮
 
 <!-- ha-marketplace:exclude-end -->
 
-![Items with Camping and Prepping tags, current locations and quantity controls](docs/inventory.png)
+![The Items page shows descriptions, tags, named drawers and quantity controls for consumables](docs/inventory.png)
 
 ## Quick setup
 
@@ -54,6 +54,14 @@ For updates, open **Marketplace → Installed → Storage Assistant**. Use **⋮
 4. In the sidebar command box, enter **“Store resistors in Parts Rack D1”**, then **“Find resistors.”** The first command creates the item. If another batch is already elsewhere, you can move it or add a second location.
 
 ![Quick setup previews a rack with five columns, seven rows and several types of compartment](docs/quick-setup.png)
+
+## Find a drawer by name
+
+In **Locations**, open a compartment and choose **Edit**. Keep its grid reference, such as **C6**. Enter `Battery Drawer` under **Other names for voice searches**, choose it under **Display alias** and save.
+
+Type `battery` in **Usual home**, **Current location** or the location filter to jump to **Office / Kallax / C6 · Drawer [Battery Drawer]**. You can still say “C6” or scan the original QR code. [How display aliases work](https://github.com/markfchapman/storage-assistant/blob/main/docs/guide.md#give-a-compartment-a-display-alias)
+
+If you [delete a storage unit](https://github.com/markfchapman/storage-assistant/blob/main/docs/guide.md#delete-a-unit-and-keep-its-items), **Catch-all** takes the place of any deleted homes or current locations. Items keep their counts and any other locations. Select **to reassign** at the top of the inventory to give them new homes.
 
 ## Set up Assist
 
@@ -66,14 +74,29 @@ Assign a speaker to its Home Assistant area to leave the room out of commands. Y
 
 | Try saying | What happens |
 | --- | --- |
-| “Store the multimeter in the red toolbox in the garage.” | Records the toolbox as its usual home. |
+| “Store the multimeter in Parts Rack C1 in the office.” | Records C1 as its usual home. |
 | “Store the torch, tent pegs and camping stove in Parts Rack A1 and tag them all as camping.” | Saves three separate items with a shared location and tag. |
-| “Take the multimeter to the office.” | Changes its current location and remembers where it belongs. |
+| “Take the multimeter to the garage.” | Changes its current location and remembers where it belongs. |
 | “What needs putting away?” | Lists items away from home and where to return them. |
-| “I've put the multimeter back.” | Marks it as back in the toolbox. |
+| “I've put the multimeter back.” | Marks it as back in C1. |
 | “How many AA batteries do I have?” | Adds the recorded counts across locations. |
 
-Use **move** for a permanent change. With the local agent or sidebar, try **“Start tidying in Parts Rack D1”** to list several items in one go. See the [voice commands and examples](https://github.com/markfchapman/storage-assistant/blob/main/docs/guide.md#talking-to-storage-assistant).
+Use **move** for a permanent change. You can also type local commands in the sidebar. Try **“Start tidying in Parts Rack D1”** to list several items in one go. See the [voice commands and examples](https://github.com/markfchapman/storage-assistant/blob/main/docs/guide.md#talking-to-storage-assistant).
+
+## Find an item by what it’s for
+
+Can’t remember which battery fits your kitchen scales? Open **CR2032** in **Items** and save the [description](https://github.com/markfchapman/storage-assistant/blob/main/docs/guide.md#item-descriptions) “Fits the kitchen scales and the car key.” Search for `kitchen scales` in **Items** or **Locations** to find the batteries and their drawer. You can save up to 1,000 characters per item. To remove the note, clear the field and save.
+
+For [descriptions with ChatGPT](https://github.com/markfchapman/storage-assistant/blob/main/docs/guide.md#use-descriptions-with-chatgpt), choose the permissions you want in Storage Assistant’s settings, then start a new Assist conversation. Both description permissions start off.
+
+| Try saying | Enable |
+| --- | --- |
+| “Which batteries mention kitchen scales in their description?” | **Search inventory** and **Search item descriptions** |
+| “Set the description of CR2032 to ‘Fits the kitchen scales’.” | **Change item descriptions** |
+| “Add a note to CR2032 saying ‘Also fits the car key’.” | **Change item descriptions** |
+| “Store the head torch in Parts Rack A1 with the description ‘Takes three AAA batteries’.” | **Add items** and **Change item descriptions** |
+
+Search matches keywords in your own notes. Your voice provider may receive what you dictate. Storage Assistant searches locally and returns matching items, counts and locations to ChatGPT without quoting the saved notes.
 
 ## Find a group of items
 
@@ -96,6 +119,16 @@ On the **Items** page, tap **−** to use one or **+** to restock one beside the
 - “What am I running low on?” Checks totals across all locations, including items at zero.
 
 **Shopping List** and **Home Assistant notifications** are optional for each item. Both start off. The [consumables guide](https://github.com/markfchapman/storage-assistant/blob/main/docs/guide.md#consumables-and-low-stock) explains units, alerts and the low-stock sensor.
+
+### See how much you’ve used
+
+Open **Stock history** or tap the **Consumable** label beside an item. Choose the last 7, 30, 90 or 365 days, **All history** or your own date range. The chart combines all locations. The dashed line marks the current reorder level.
+
+![90 days of CR2032 stock history showing 12 at the start, eight used and four left at the reorder level](docs/stock-history.png)
+
+Here, eight of the original 12 batteries have been used. Buying eight more brings the count back to 12 and **Used** still shows eight. Use **−** and **+** or voice commands for usage and purchases. Editing a count after a recount records a correction.
+
+[Stock history](https://github.com/markfchapman/storage-assistant/blob/main/docs/guide.md#see-how-quickly-you-use-a-supply) starts with the first saved consumable count, or the count at upgrade for items already tracked before v0.23.0.
 
 ## Put supplies on a Home Assistant dashboard
 
@@ -132,6 +165,8 @@ Read the [user guide](https://github.com/markfchapman/storage-assistant/blob/mai
 <!-- ha-marketplace:exclude-start -->
 
 ## Development
+
+See [How Storage Assistant works](docs/how-it-works.md) for a walkthrough of the inventory, voice commands, saves, recovery and the files behind each feature.
 
 Use Python 3.14.2 or newer in the 3.14 series and Node.js 24. In a Python virtual environment, run
 

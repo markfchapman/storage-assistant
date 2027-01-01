@@ -19,12 +19,14 @@ SOURCE = (
     "docs/dashboard.png",
     "docs/catch-all.png",
     "docs/guide.md",
+    "docs/how-it-works.md",
     "docs/inventory.png",
     "docs/quick-setup.png",
     "docs/labels.png",
     "docs/label-scan.png",
     "docs/household-scan.png",
     "docs/location-filter.png",
+    "docs/stock-history.png",
     "hacs.json",
     "pyproject.toml",
     "requirements-test.txt",
@@ -80,7 +82,7 @@ def build(output=DIST):
             p
             for p in (ROOT / "docs/demos").iterdir()
             if p.is_file()
-            and p.suffix in {".html", ".css", ".js", ".png", ".gif", ".vtt", ".sha256"}
+            and p.suffix in {".html", ".css", ".js", ".png", ".jpg", ".gif", ".vtt", ".sha256"}
         )
     )
     _archive(output / f"storage-assistant-{version}-source.zip", source, ROOT)

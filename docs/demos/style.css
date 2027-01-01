@@ -79,6 +79,32 @@ video, button, button img {
   border-radius: inherit;
 }
 video { min-width: 0; aspect-ratio: 16 / 9; }
+.formats {
+  display: flex;
+  gap: .25rem;
+  margin: 0 auto 1.25rem;
+  background: var(--hover);
+  border-radius: .85rem;
+  width: fit-content;
+  padding: .25rem;
+}
+.formats a {
+  text-align: center;
+  padding: .55rem .8rem;
+  border-radius: .65rem;
+  font-size: .94rem;
+  font-weight: 650;
+  text-decoration: none;
+}
+.formats a[aria-current] { background: var(--accent); color: var(--background); }
+.formats a:hover { text-decoration: underline; }
+.vertical .screen, .vertical video { aspect-ratio: 9 / 16; }
+.vertical .screen { width: min(100%, 37svh); margin-inline: auto; }
+.vertical .playlist img { object-position: center 36%; }
+.vertical .details { max-width: 28rem; margin-inline: auto; }
+@media (min-width: 881px) {
+  main.vertical { max-width: 54rem; margin-inline: auto; }
+}
 button { cursor: pointer; border: 0; padding: 0; background: transparent; }
 button:hover img { filter: brightness(1.04); }
 .details { margin-top: 1.5rem; }
@@ -118,6 +144,7 @@ h2 { font-size: 1.25rem; letter-spacing: -.025em; margin-bottom: 1rem; }
   object-position: right;
 }
 footer { border-top: 1px solid var(--line); color: var(--muted); font-size: .875rem; padding-block: 1.5rem; }
+footer a { color: var(--accent); margin-inline-start: .5rem; }
 
 @media (max-width: 880px) {
   body { max-width: 700px; }

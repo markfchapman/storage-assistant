@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Storage Assistant for Home Assistant · Video demos</title>
-  <meta name="description" content="Watch Storage Assistant find a missing multimeter, pack for a camping trip and help a household survive a zombie apocalypse.">
+  <meta name="description" content="Find tools by voice, pack for a trip, check emergency supplies or find the right batteries for the kitchen scales.">
   <link rel="icon" href="icon.png">
   <link rel="stylesheet" href="style.css">
   <script src="player.js" defer></script>
@@ -22,6 +22,10 @@
   </header>
   <main>
     <section aria-labelledby="title">
+      <nav class="formats" aria-label="Video format" hidden>
+        <a id="wide" href="#tour">Widescreen</a>
+        <a id="short" href="#shorts-tour">Vertical Shorts</a>
+      </nav>
       <div class="screen">
         <video controls playsinline preload="none" aria-labelledby="title" hidden></video>
         <button id="play" type="button" aria-label="Play guided tour" hidden>
@@ -46,22 +50,33 @@
     <nav class="playlist" aria-labelledby="choose">
       <h2 id="choose">Choose a demo</h2>
       <a href="Storage-Assistant-01-Guided-Tour.mp4" data-film="tour"
-         data-description="Where did the multimeter go? Find it by voice, see where it belongs and put it back in its usual home.">
+         data-short="Storage-Assistant-Short-01-Guided-Tour.mp4"
+         data-description="Set up a unit, find a multimeter and give its drawer a familiar name. Search by description and check a month of battery use.">
         <img src="tour.png" alt="">
-        <span>Guided tour<small>1:12</small></span>
+        <span>Guided tour<small>1:48</small></span>
       </a>
       <a href="Storage-Assistant-02-Camping-Trip.mp4" data-film="camping"
+         data-short="Storage-Assistant-Short-02-Camping-Trip.mp4"
          data-description="Store three pieces of kit with one voice command, tag them for camping and find them again when it’s time to pack.">
         <img src="camping.png" alt="">
         <span>Camping trip<small>1:00</small></span>
       </a>
       <a href="Storage-Assistant-03-Zombie-Apocalypse.mp4" data-film="zombies"
+         data-short="Storage-Assistant-Short-03-Zombie-Apocalypse.mp4"
          data-description="The zombies are at the door. Find the emergency supplies, check the batteries and let Storage Assistant update the shopping list.">
         <img src="zombies.png" alt="">
         <span>Zombie apocalypse<small>1:20 · English CC</small></span>
       </a>
+      <a href="Storage-Assistant-04-What-Are-These-Batteries-For.mp4" data-film="batteries"
+         data-short="Storage-Assistant-Short-04-What-Are-These-Batteries-For.mp4"
+         data-description="Which battery fits the kitchen scales? Ask ChatGPT to search a saved note, find the Battery Drawer and see how many cells you used in 90 days.">
+        <img src="batteries.png" alt="">
+        <span>What are these batteries for?<small>1:24</small></span>
+      </a>
     </nav>
   </main>
-  <footer>These demos use a sample inventory. The zombie film features AI voices.</footer>
+  <footer>These demos use a sample inventory. The zombie film features AI voices.
+    <a href="https://github.com/markfchapman/storage-assistant/releases/download/v0.25.0/Storage-Assistant-YouTube-Shorts.zip">Download all four Shorts (ZIP, 46 MB)</a>
+  </footer>
 </body>
 </html>
