@@ -486,7 +486,138 @@ div.record.place:hover{background:transparent}
   .location-picker .search{margin-inline:14px}
   .location-match{padding:12px 16px}
 }
+.bar[hidden]{display:none}
+button.item-type{position:relative;gap:3px;--mdc-icon-size:15px;font-size:12px;padding:6px;min-height:32px}
+button.item-type:hover{text-decoration:underline}
+.stock-view{padding:clamp(14px,2.5vw,28px);font-variant-numeric:tabular-nums}
+.stock-controls{display:grid;grid-template-columns:minmax(0,1fr) 168px 168px 168px;gap:12px}
+.stock-controls label{margin:0;min-width:0;display:grid;gap:6px;font-size:13px;color:var(--muted);font-weight:550}
+.stock-controls :is(select,input.field){min-width:0;width:100%;height:44px;font-size:15px;color:var(--ink);font-weight:500}
+#stock-report{margin-top:24px}
+.stock-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-radius:13px;background:var(--tint);padding:16px 0}
+.stock-summary>div{padding:0 9%;font-size:14px;color:var(--muted);font-weight:550}
+.stock-summary>div+div{border-left:1px solid var(--line)}
+.stock-summary strong{display:block;color:var(--ink);line-height:1.25;letter-spacing:-.6px;font-size:clamp(22px,3vw,30px);overflow-wrap:anywhere}
+.stock-summary>div:nth-child(2) strong{color:var(--accent-ink)}
+.stock-caption{color:var(--muted);margin:9px 0 20px;font-size:13px}
+.plot-title{display:flex;gap:6px 18px;flex-wrap:wrap;align-items:center;justify-content:space-between;overflow-wrap:anywhere}
+.plot-title span{font-size:13px;color:var(--muted)}
+.plot-title span:before{display:inline-block;content:"";border-top:2px dashed var(--warn);width:23px;vertical-align:middle;margin-right:7px}
+.stock-plot{position:relative;margin:22px 12px 42px 48px;height:clamp(170px,23vw,255px);font-size:12px;color:var(--muted);cursor:crosshair;touch-action:pan-y}
+.stock-plot svg,.stock-grid,.stock-tick,.stock-cursor,.stock-grid span,.stock-cursor i{position:absolute}
+.stock-plot svg{inset:0;width:100%;height:100%;overflow:visible}
+.stock-grid{border-top:1px solid var(--line);width:100%}
+.stock-grid span{right:calc(100% + 10px);transform:translateY(-50%);white-space:nowrap}
+.stock-tick{top:calc(100% + 10px);transform:translateX(-50%);white-space:nowrap}
+.stock-tick.tick-0{transform:none}
+.stock-tick.tick-4{transform:translateX(-100%)}
+.stock-cursor{height:100%;border-left:1px dotted var(--muted);pointer-events:none}
+.stock-cursor i{width:12px;height:12px;border:2px solid var(--surface);background:var(--accent-ink);border-radius:50%;transform:translate(-55%,-50%)}
+.stock-readout{font-size:14px;text-align:center;margin-bottom:16px;color:var(--accent-ink);font-weight:550}
+.stock-log{border-top:1px solid var(--line);font-size:14px}
+.stock-log summary{cursor:pointer;padding-top:14px;font-weight:600}
+.stock-log p{margin-top:6px}
+.stock-log table{width:100%;border-collapse:collapse;text-align:left;margin-top:12px;overflow-wrap:anywhere}
+.stock-log :is(td,th){padding:9px 6px;border-bottom:1px solid var(--line)}
+.stock-log :is(td,th):last-child{text-align:right}
+.stock-log th{color:var(--muted);font-weight:600}
+#more-stock{margin-top:12px}
+@container (max-width:780px){
+  .stock-controls{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .stock-controls :is(select,input.field){padding:8px;font-size:14px}
+}
+@container (max-width:540px){
+  nav{gap:6px;justify-content:space-between}nav button{font-size:13px;padding-inline:0}
+  .stock-summary>div{font-size:12px;text-align:center;padding:0 2px}
+  .stock-tick.tick-1,.stock-tick.tick-3{display:none}
+  .stock-log{font-size:13px}
+  .stock-plot{margin-left:38px;margin-right:6px}
+}
+@container (max-width:330px){
+  nav{row-gap:0;justify-content:flex-start;column-gap:12px}
+  .stock-controls{grid-template-columns:1fr}
+  .stock-summary{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:12px}
+}
 `;
+
+// Work in the viewer's calendar days, even across daylight saving changes.
+const localDay = d => [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");
+const stockDate = (at,options={dateStyle:"medium"}) => new Date(at).toLocaleString(undefined,options);
+const stockTime = at => stockDate(at,{dateStyle:"medium",timeStyle:"short"});
+const stockNumber = n => n.toLocaleString();
+const stockReason = {start:"Opening count",use:"Used",restock:"Restocked",adjust:"Count edited",carry:"Brought forward",end:"Closing count"};
+
+function stockPeriod(range,now){
+  const today=localDay(now);
+  let start=new Date(now);
+  if(range.days==="custom"){
+    if(!range.from||!range.to)return {error:"Choose a start and end date."};
+    if(range.from>range.to)return {error:"Choose an end date on or after the start date."};
+    if(range.to>today)return {error:"Choose an end date no later than today."};
+    start=new Date(range.from+"T00:00");
+    const until=new Date(range.to+"T00:00");
+    until.setDate(until.getDate()+1);
+    return {from:+start,to:Math.min(+now,+until-1)};
+  }
+  start.setHours(0,0,0,0);
+  start.setDate(start.getDate()-Number(range.days)+1);
+  return {from:range.days==="all"?0:+start,to:+now};
+}
+
+function stockPlot(target,points,minimum,unit){
+  const maximum=Math.max(minimum,...points.map(p=>p.qty),1);
+  const scale=10**Math.max(0,Math.floor(Math.log10(maximum/4)));
+  const step=[1,2,3,5,10].map(v=>v*scale).find(v=>v>=maximum/4);
+  const ticks=Math.ceil(maximum/step),top=ticks*step;
+  const y=qty=>100-qty/top*100;
+  const compact=new Intl.NumberFormat(undefined,{notation:"compact",maximumSignificantDigits:3});
+  const from=points[0].at,to=points.at(-1).at;
+  const span=to-from;
+  const format=span<86400000?{timeStyle:span<300000?"medium":"short"}:
+    {day:"numeric",month:"short",...(span>31536000000?{year:"2-digit"}:{})};
+  const labels=span<1000?[4]:span<5000||(span>=86400000&&span<172800000)?[0,4]:
+    span>=172800000&&span<345600000?[0,2,4]:[0,1,2,3,4];
+  const x=at=>to===from?100:(at-from)/(to-from)*100;
+  const path=points.map(({at,qty},i)=>`${i?"H":"M"}${x(at)}${i?"V":" "}${y(qty)}`).join("");
+  target.innerHTML=`<div class="plot-title"><strong>Quantity on hand${unit?` (${esc(unit)})`:""}</strong>
+    ${minimum?`<span>Current reorder level · ${stockNumber(minimum)}</span>`:""}</div>
+    <div class="stock-plot" tabindex="0" role="slider" aria-label="Quantity over time" aria-valuemin="0" aria-valuemax="${points.length-1}">
+      ${Array.from({length:ticks+1},(_,i)=>`<div class="stock-grid" style="top:${y(i*step)}%"><span>${esc(compact.format(i*step))}</span></div>`).join("")}
+      ${labels.map(i=>`<span class="stock-tick tick-${i}" style="left:${i*25}%">${esc(stockDate(from+span*i/4,format))}</span>`).join("")}
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        <path fill="var(--accent)" fill-opacity=".12" d="${path}V100H0Z"/>
+        ${minimum?`<path fill="none" stroke="var(--warn)" stroke-width="1.5" stroke-dasharray="6 5" vector-effect="non-scaling-stroke" d="M0 ${y(minimum)}H100"/>`:""}
+        <path fill="none" stroke="var(--accent-ink)" stroke-width="2.6" stroke-linejoin="round" vector-effect="non-scaling-stroke" d="${path}"/>
+      </svg>
+      <div class="stock-cursor"><i></i></div>
+    </div>
+    <div class="stock-readout"></div>`;
+  const plot=target.querySelector(".stock-plot"),cursor=plot.querySelector(".stock-cursor");
+  const readout=target.querySelector(".stock-readout");
+  let index;
+  function show(i,at=points[i].at){
+    index=i;
+    const {qty,kind,delta}=points[i];
+    const event=at===points[i].at?` · ${stockReason[kind]}${delta?" "+stockNumber(kind==="adjust"?delta:Math.abs(delta)):""}`:"";
+    const time=span<300000?stockDate(at,{timeStyle:"medium"}):stockTime(at);
+    readout.textContent=`${time} · ${stockNumber(qty)} on hand${event}`;
+    cursor.style.left=x(at)+"%";
+    cursor.firstElementChild.style.top=y(qty)+"%";
+    plot.setAttribute("aria-valuenow",i);
+    plot.setAttribute("aria-valuetext",readout.textContent);
+  }
+  show(points.length-1);
+  plot.onpointermove=plot.onpointerdown=e=>{
+    const box=plot.getBoundingClientRect();
+    const at=from+(to-from)*Math.max(0,Math.min(1,(e.clientX-box.left)/box.width));
+    show(points.findLastIndex(p=>p.at<=at),at);
+  };
+  plot.onpointerleave=e=>{if(e.pointerType==="mouse")show(points.length-1)};
+  plot.onkeydown=e=>{
+    const i={ArrowLeft:index-1,ArrowDown:index-1,ArrowRight:index+1,ArrowUp:index+1,Home:0,End:points.length-1}[e.key];
+    if(Number.isInteger(i)){e.preventDefault();show(Math.max(0,Math.min(i,points.length-1)))}
+  };
+}
 
 class StoragePanel extends HTMLElement {
   constructor(){
@@ -553,7 +684,7 @@ class StoragePanel extends HTMLElement {
           <button class="icon" title="Run storage command">${glyph("arrow-right")}</button></form>
           <div id="reply" role="status"></div></div>${art}
         </section>
-        <nav>${[["items","Items"],["places","Locations"],["aliases","Aliases"],["history","History"]].map(([tab,label])=>`<button data-tab="${tab}">${label}</button>`).join("")}</nav>
+        <nav>${[["items","Items"],["places","Locations"],["aliases","Aliases"],["stock","Stock history"],["history","History"]].map(([tab,label])=>`<button data-tab="${tab}">${label}</button>`).join("")}</nav>
         <div class="bar">
           <div class="search">${glyph("magnify")}<input id="q" type="search" placeholder="Items, tags or locations" aria-label="Search inventory"></div>
           <div class="row" id="tools"></div>
@@ -565,11 +696,14 @@ class StoragePanel extends HTMLElement {
     this.$("#menu").onclick=()=>this.dispatchEvent(new CustomEvent("hass-toggle-menu",{bubbles:true,composed:true}));
     this.$("#guide").onclick=()=>this.guide();
     this.$("#refresh").onclick=()=>this.load(true);
-    this.$("#export").onclick=()=>{
+    this.$("#export").onclick=async()=>{
       if(!this.data)return;
+      let snapshot;
+      try{({snapshot}=await this.request("export"))}
+      catch(e){this.notify(e.message||"Could not export inventory.");return}
       const a=document.createElement("a");
       a.download="storage-assistant-"+new Date().toISOString().slice(0,10)+".json";
-      a.href=URL.createObjectURL(new Blob([JSON.stringify(this.data,null,2)],{type:"application/json"}));
+      a.href=URL.createObjectURL(new Blob([JSON.stringify(snapshot,null,2)],{type:"application/json"}));
       a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
     };
     this.$("#speech").onsubmit=e=>{
@@ -588,6 +722,10 @@ class StoragePanel extends HTMLElement {
       if(!button)return;
       const {id,create,open,view,item}=button.dataset;
       if(button.dataset.stock)return this.adjustStock(button);
+      if(button.dataset.stockHistory){
+        this.stockId=button.dataset.stockHistory;
+        return this.changeTab("stock");
+      }
       if(button.dataset.aliasAction)return this.aliasEditor(button.closest(".alias-entry").dataset,button.dataset.aliasAction==="remove");
       if(button.hasAttribute("data-labels"))this.printLabels();
       else if(button.hasAttribute("data-types"))this.quickSetup(this.scope);
@@ -609,6 +747,8 @@ class StoragePanel extends HTMLElement {
       // Never keep another user's data or accept their outstanding responses.
       this.session++;
       this.admin=admin;
+      this.stockId="";
+      this.stockRange={days:"30"};
       this.stockPending=false;
       this.loading=false;
       this.reading=null;
@@ -719,8 +859,9 @@ class StoragePanel extends HTMLElement {
     this.itemTypeFilter=this.tagFilter="";
     this.$("#q").value=this.query="";
     this.draw();
-    if(this.$(".bar").getBoundingClientRect().top<this.getBoundingClientRect().top)
-      this.$(".bar").scrollIntoView({block:"start"});
+    const controls=this.$(tab==="stock"?"nav":".bar");
+    if(controls.getBoundingClientRect().top<this.getBoundingClientRect().top)
+      controls.scrollIntoView({block:"start"});
   }
   path(id,display=true){
     const parts=[];
@@ -869,6 +1010,8 @@ class StoragePanel extends HTMLElement {
       b.classList.toggle("active",b.dataset.tab===this.tab);
       b.setAttribute("aria-pressed",b.dataset.tab===this.tab);
     });
+    this.$(".bar").hidden=this.tab==="stock";
+    if(this.tab==="stock")return this.drawStock();
     this.$("#q").placeholder={items:"Items, tags or locations",places:"Search locations and items",aliases:"Search aliases, items or locations",history:"Search changes"}[this.tab];
     if(this.tab==="aliases")return this.aliasFilters();
     const isItem=this.tab==="items";
@@ -1265,6 +1408,119 @@ class StoragePanel extends HTMLElement {
     return `<div class="batch"><span>${esc(path)}</span>${count}<span class="usual">${usual}</span></div>`;
   }
 
+
+  // Carry the last count forward, never extrapolate before tracking began.
+  stockWindow(series,range,now=new Date()){
+    const {from,to,error}=stockPeriod(range,now);
+    if(error)return {error};
+    const points=[];
+    let used=0,restocked=0,adjusted=0,prior;
+    for(const [at,qty,kind] of series){
+      if(at>to)break;
+      if(at<from){prior=qty;continue}
+      if(!points.length&&prior!=null)points.push({at:from,qty:prior,kind:"carry"});
+      const delta=qty-(prior??qty);
+      if(kind==="use")used-=delta;
+      if(kind==="restock")restocked+=delta;
+      if(kind==="adjust")adjusted+=delta;
+      points.push({at,qty,kind,delta});
+      prior=qty;
+    }
+    if(prior==null)return {error:series.length?`No records for these dates. Tracking began ${stockTime(series[0][0])}.`:"No quantities recorded yet."};
+    if(!points.length)points.push({at:from,qty:prior,kind:"carry"});
+    const start=points[0].at;
+    points.push({at:to,qty:prior,kind:"end"});
+    return {points,from:start,to,partial:from>0&&start>from,used,restocked,adjusted};
+  }
+
+  drawStock(){
+    const list=this.$("#list");
+    const items=Object.entries(this.data.items).filter(([,item])=>item.consumable)
+      .sort(([,a],[,b])=>a.name.localeCompare(b.name,undefined,{numeric:true}));
+    this.$("#size").textContent=`${items.length} consumable${items.length===1?"":"s"}`;
+    if(!items.length){
+      list.innerHTML=`<div class="empty">${this.thumbnail({},"chart-line")}<h2>No consumables yet</h2>
+        <p>Choose Consumable in the item editor and save a starting count to track stock.</p></div>`;
+      return;
+    }
+    if(!this.data.items[this.stockId]?.consumable)this.stockId=items[0][0];
+    const range=this.stockRange,today=localDay(new Date());
+    const presets=[["7","Last 7 days"],["30","Last 30 days"],["90","Last 90 days"],["365","Last 365 days"],["all","All history"],["custom","Custom dates"]];
+    list.innerHTML=`<div class="stock-view">
+      <div class="stock-controls">
+        <label>Consumable<select id="supply">${items.map(([id,i])=>`<option value="${esc(id)}">${esc(i.name)}</option>`).join("")}</select></label>
+        <label>Timeframe<select id="period">${presets.map(([key,title])=>`<option value="${key}">${title}</option>`).join("")}</select></label>
+        <label>From<input id="stock-from" class="field" type="date" max="${today}"></label>
+        <label>To<input id="stock-to" class="field" type="date" max="${today}"></label>
+      </div>
+      <section id="stock-report" aria-live="polite">Loading stock history…</section></div>`;
+    const supply=this.$("#supply"),period=this.$("#period"),from=this.$("#stock-from"),to=this.$("#stock-to");
+    const report=this.$("#stock-report");
+    supply.value=this.stockId;
+    period.value=range.days;
+    let series;
+    const render=()=>{
+      if(!series)return;
+      this.renderStock(report,this.data.items[this.stockId],this.stockWindow(series,range));
+    };
+    const dates=()=>{
+      if(range.days!=="custom"){
+        const bounds=stockPeriod(range,new Date());
+        range.from=bounds.from?localDay(new Date(bounds.from)):series?.length?localDay(new Date(series[0][0])):today;
+        range.to=localDay(new Date(bounds.to));
+      }
+      from.value=range.from;to.value=range.to;
+    };
+    dates();
+    period.onchange=()=>{range.days=period.value;dates();render()};
+    from.onchange=to.onchange=()=>{
+      range.days=period.value="custom";
+      range.from=from.value;range.to=to.value;
+      render();
+    };
+    const load=async()=>{
+      const identifier=this.stockId;
+      series=null;
+      report.textContent="Loading stock history…";
+      try{
+        const res=await this.request("stock_history",{fields:{kind:"items",identifier}});
+        if(identifier!==this.stockId||report!==this.$("#stock-report"))return;
+        series=res.points;
+        dates();render();
+      }catch(e){
+        if(identifier===this.stockId)report.textContent=e.message||"Could not load stock history. Try refreshing.";
+      }
+    };
+    supply.onchange=()=>{this.stockId=supply.value;load()};
+    load();
+  }
+
+  renderStock(report,item,range){
+    const {points,used,restocked,adjusted,partial,from,to,error}=range;
+    if(error){report.innerHTML=`<p class="empty">${esc(error)}</p>`;return}
+    const changes=points.slice(1,-1);
+    const metrics=[["Opening",points[0].qty],["Used",used],["Restocked",restocked],["Closing",points.at(-1).qty]];
+    const delta=n=>(n>0?"+":"")+stockNumber(n);
+    report.innerHTML=`<div class="stock-summary">${metrics.map(([label,n])=>`<div>${label}<strong>${stockNumber(n)}</strong></div>`).join("")}</div>
+      <div class="stock-caption">${partial?"Tracking began ":""}${esc(stockTime(from))} – ${esc(stockTime(to))} · All locations${adjusted?` · Count edits ${delta(adjusted)}`:""}</div>
+      <div class="stock-chart"></div>
+      ${changes.length?`<details class="stock-log"><summary>${changes.length} stock change${changes.length===1?"":"s"}</summary>
+        <p class="muted">Count edits affect the balance and are excluded from Used and Restocked.</p>
+        <table><thead><tr><th>When</th><th>Change</th><th>Quantity</th></tr></thead><tbody></tbody></table>
+        <button class="secondary" id="more-stock">Show more</button></details>`:
+        `<p class="muted">${points[0].kind==="start"?"Opening count recorded. Use or restock this item to see the next change.":"No stock changes during these dates."}</p>`}`;
+    stockPlot(report.querySelector(".stock-chart"),points,item.minimum||0,item.unit);
+    if(!changes.length)return;
+    const body=report.querySelector("tbody"),more=report.querySelector("#more-stock");
+    const page=()=>{
+      const entries=changes.splice(-100).reverse();
+      body.insertAdjacentHTML("beforeend",entries.map(p=>`<tr><td>${esc(stockTime(p.at))}</td>
+        <td>${stockReason[p.kind]} ${delta(p.delta)}</td><td>${stockNumber(p.qty)}</td></tr>`).join(""));
+      if(!changes.length)more.remove();
+    };
+    more.onclick=page;page();
+  }
+
   drawList(){
     if(!this.data)return;
     if(this.tab==="places")return this.drawPlaces();
@@ -1296,7 +1552,8 @@ class StoragePanel extends HTMLElement {
           <button class="title" data-item="${esc(id)}">${this.thumbnail(i,"package-variant-closed",away)}
           <span>${esc(i.name)}${isLow(i)?` <span class="stock-badge">${stockTotal(i)?"Low stock":"Out of stock"}</span>`:""}${spots.length>1?`<span class="sub">${spots.length} locations</span>`:""}
             ${tags.length?`<span class="tags">${tags.map(tag=>`<span class="tag">${esc(tag)}</span>`).join("")}</span>`:""}</span></button>
-          <span class="item-type ${type}">${i.consumable?"Consumable":"Reusable"}</span>
+          ${i.consumable?`<button data-stock-history="${esc(id)}" title="View stock history" aria-label="View stock history for ${esc(i.name)}" class="item-type consumable">Consumable${glyph("chart-line")}</button>`:
+            '<span class="item-type reusable">Reusable</span>'}
           <div class="batches">${spots.map(p=>this.batch(i,p)).join("")}</div>
           ${glyph("chevron-right")}</div>`);
       }
@@ -1688,8 +1945,10 @@ class StoragePanel extends HTMLElement {
       <label>Item type<select name="itemType">
         <option value="reusable">Reusable</option><option value="consumable" ${record.consumable?"selected":""}>Consumable</option>
       </select></label>
+      ${record.consumable?`<small id="stock-warning" hidden>Saving as Reusable clears this item’s stock history.</small>`:""}
       <div id="spots"></div><button type="button" id="another">${glyph("plus")}Another location</button>
       <fieldset id="stock-options" hidden>
+        ${record.consumable?'<small>Edits here correct the count. Use the Items page − and + buttons to record usage and purchases.</small>':""}
         <div class="row grid"><label>Unit (optional)<input class="field" name="unit" maxlength="30" value="${esc(record.unit)}" placeholder="e.g. packs"></label>
         <label>Low stock at<input class="field" name="minimum" type="number" min="0" max="999999999" value="${record.minimum??0}" required></label></div>
         <small>Low stock starts when the total across all locations reaches this number or less. Zero keeps the item for next time.</small>
@@ -1737,6 +1996,7 @@ class StoragePanel extends HTMLElement {
     }
     const updateStock=()=>{
       const enabled=form.elements.itemType.value==="consumable";
+      if(record.consumable)this.$("#stock-warning").hidden=enabled;
       const options=this.$("#stock-options");
       options.hidden=options.disabled=!enabled;
       for(const row of form.querySelectorAll(".spot")){
@@ -1756,8 +2016,8 @@ class StoragePanel extends HTMLElement {
       div.innerHTML=`<label>Usual home<select name="home">${this.options(spot.home||this.scope)}</select></label>
         <label>Current location<select name="at"><option value="">Same as home</option>${this.options(spot.at!==spot.home?spot.at:null)}</select></label>
         <label>Count<input name="qty" class="field" type="number" min="1" max="999999999" placeholder="—" value="${esc(spot.qty)}"></label>
-        <button type="button" class="step less secondary" aria-label="Use one" hidden>−</button>
-        <button type="button" class="step more secondary" aria-label="Add one" hidden>+</button>
+        <button type="button" class="step less secondary" aria-label="Decrease count" hidden>−</button>
+        <button type="button" class="step more secondary" aria-label="Increase count" hidden>+</button>
         <button type="button" class="icon" title="Remove location">${glyph("minus-circle-outline")}</button>`;
       this.$("#spots").append(div);
       this.searchableLocation(div.querySelector('[name="home"]'),"Usual home");

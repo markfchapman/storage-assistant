@@ -16,10 +16,43 @@ from .inventory import (
     item_tags,
     key,
     new_id,
+    stock_total,
 )
 from .speech import Dialogue, Reply, Session
 
 SESSION_SECONDS = 240
+MAX_STOCK_POINTS = 5000
+
+
+def track_stock(data, operation=None):
+    """Record household totals in the same snapshot as the inventory.
+
+    Series are immutable across revisions, including the snapshot used by Undo.
+    Each point holds UTC milliseconds, the new count, and the reason for the change.
+    """
+    previous = data.get("stock_history", {})
+    series = {}
+    now = time.time_ns() // 1_000_000
+    for iid, item in data["items"].items():
+        if not item.get("consumable") or (total := stock_total(item)) is None:
+            continue
+        points = previous.get(iid)
+        if not points:
+            series[iid] = [[now, total, "start"]]
+        elif points[-1][1] == total:
+            series[iid] = points
+        else:
+            kind = operation[1] if operation and operation[0] is item else "adjust"
+            point = [max(now, points[-1][0]), total, kind]
+            if len(points) >= MAX_STOCK_POINTS:
+                # The oldest retained count is an opening balance, never a delta.
+                points = points[1 - MAX_STOCK_POINTS :]
+                points[0] = [*points[0][:2], "start"]
+            series[iid] = [*points, point]
+    if series == previous:
+        return False
+    data["stock_history"] = series
+    return True
 
 
 def set_compartment_label(place, value):
@@ -84,6 +117,11 @@ class Manager:
         self.pending_aliases = {}
         self.undo = None
 
+    def draft(self):
+        """Copy editable data without copying years of read-only stock points."""
+        history = self.data.get("stock_history", {})
+        return deepcopy(self.data, {id(history): history})
+
     async def sync_areas(self, areas):
         """Keep system room changes outside the household's undo history."""
         async with self.lock:
@@ -99,7 +137,8 @@ class Manager:
             # Never restore removed or renamed rooms from an old snapshot.
             self.undo = None
 
-    async def commit(self, new, text, owner):
+    async def commit(self, new, text, owner, operation=None):
+        track_stock(new, operation)
         now = datetime.now(UTC).isoformat(timespec="seconds")
         new["history"] = [{"at": now, "text": text}, *self.data["history"][:199]]
         new["revision"] = self.data["revision"] + 1
@@ -154,7 +193,7 @@ class Manager:
                 return Reply("That location was removed. Please restart tidying.")
             if s.revision != self.data["revision"]:
                 s.last_at = ""
-            draft = deepcopy(self.data)
+            draft = self.draft()
             dialogue = Dialogue(
                 Inventory(draft, area_id),
                 s,
@@ -174,7 +213,12 @@ class Manager:
             if reply is None:
                 return None
             if dialogue.changes:
-                await self.commit(draft, " ".join(dialogue.changes), owner)
+                await self.commit(
+                    draft,
+                    " ".join(dialogue.changes),
+                    owner,
+                    dialogue.inv.stock_operation,
+                )
             s.revision = self.data["revision"]
             s.correction_context = (owner, area_id) if s.correction else None
             s.expires = now + (ALIAS_SECONDS if s.correction else SESSION_SECONDS)
@@ -189,7 +233,7 @@ class Manager:
         async with self.lock:
             if revision != self.data["revision"]:
                 raise Problem("Inventory changed. Refresh before saving.")
-            draft = deepcopy(self.data)
+            draft = self.draft()
             inv = Inventory(draft)
             kind = fields.get("kind")
             if kind not in ("places", "items"):
@@ -316,5 +360,5 @@ class Manager:
                 raise Problem("Unknown command.")
             if "display_alias" in fields:
                 inv.set_display_alias(identifier, fields["display_alias"])
-            await self.commit(draft, message, owner)
+            await self.commit(draft, message, owner, inv.stock_operation)
             return message

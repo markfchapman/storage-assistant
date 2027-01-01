@@ -453,6 +453,8 @@ async def check_consumables(hass, entry, context):
     assert hass.states.is_state(sensor, "1")
     assert "batteries" not in str(hass.states.get(sensor).attributes)
     await adjust("restock", 8)
+    points = next(iter(manager.data["stock_history"].values()))
+    assert [p[1:] for p in points[-2:]] == [[0, "use"], [8, "restock"]]
     assert hass.states.is_state(sensor, "0")
     flow = hass.config_entries.flow
     form = await flow.async_init("shopping_list", context={"source": "user"})
@@ -513,6 +515,7 @@ async def check_consumables(hass, entry, context):
     assert hass.states.is_state(entity, "1")
     assert not manager.listeners
     assert entry.runtime_data.data["items"][iid]["spots"][0]["qty"] == 2
+    assert entry.runtime_data.data["stock_history"] == manager.data["stock_history"]
 
 
 async def check_consumable_sensors(hass, entry):
@@ -694,7 +697,10 @@ async def check_dashboard_adjustments(hass, entry):
     assert await change() == {"total": 4}
     assert hass.states.is_state(request["entity_id"], "4")
     assert await change(operation="restock") == {"total": 5}
+    points = next(iter(manager.data["stock_history"].values()))
+    assert [p[1:] for p in points[-2:]] == [[4, "use"], [5, "restock"]]
     await manager.command("Undo that", "dashboard", ("panel", admin.id))
+    assert next(iter(manager.data["stock_history"].values())) == points[:-1]
     assert hass.states.is_state(request["entity_id"], "4")
     await manager.command("Check out three AA batteries", "voice")
     assert hass.states.is_state(request["entity_id"], "1")
@@ -737,6 +743,20 @@ async def check_dashboard_adjustments(hass, entry):
     conn = Mock(user=admin)
     await inspect.unwrap(websocket)(hass, conn, panel_request)
     conn.send_error.assert_not_called()
+    assert "stock_history" not in conn.send_result.call_args.args[1]["inventory"]
+    iid = panel_request["fields"]["identifier"]
+    points = manager.data["stock_history"][iid]
+    assert points[-1][1:] == [3, "use"]
+    await inspect.unwrap(websocket)(
+        hass, conn, websocket._ws_schema({**panel_request, "action": "stock_history"})
+    )
+    assert conn.send_result.call_args.args[1] == {"points": points}
+    await inspect.unwrap(websocket)(
+        hass, conn, websocket._ws_schema({**panel_request, "action": "export"})
+    )
+    assert (
+        conn.send_result.call_args.args[1]["snapshot"]["stock_history"][iid] == points
+    )
     assert hass.states.is_state(request["entity_id"], "3")
     assert await change(location_id=toolbox["id"], operation="restock") == {"total": 4}
     assert await change(location_id=toolbox["id"]) == {"total": 3}
@@ -748,7 +768,9 @@ async def check_dashboard_adjustments(hass, entry):
             )
         ).text
     )
+    series = deepcopy(manager.data["stock_history"])
     await manager.command("Move AA batteries from Toolbox to Sideboard", "voice")
+    assert manager.data["stock_history"] == series
     assert "error" in await change(location_id=toolbox["id"])
     assert hass.states.is_state(request["entity_id"], "3")
     manager.options = {**manager.options, "expose_consumables": False}

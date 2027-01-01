@@ -130,6 +130,20 @@ Use **−** to check out one unit or **+** to add one. Each location has a separ
 
 Each tap saves immediately and updates the household total, any enabled sensors and low-stock alerts. You can use **Undo last edit** within four minutes, before the next change. The buttons work for administrators even when dashboard sensors are off. Reusable items still open in the editor for count changes.
 
+### See how quickly you use a supply
+
+Open **Storage Assistant → Stock history** and choose a consumable, or press the **Consumable** label beside an item on the Items page. The chart starts with the last 30 days. Choose 7, 30, 90 or 365 days, **All history**, or set **From** and **To** for a custom period. Both dates are included, using your phone or computer’s local time.
+
+For example, if you start with 12 AA batteries, use 5 and buy 8, the chart ends at 15. **Used** still shows 5. It combines every storage location, so moving batteries to a different drawer leaves the chart unchanged.
+
+- Use the Items page or dashboard **−** and **+** buttons, or tell Assist what you used or bought. These changes count towards **Used** and **Restocked**.
+- Enter a corrected count in the item editor after a recount. The graph updates and lists the correction separately. Undoing a change also undoes its effect on the chart.
+- Tap or drag across the line, or focus it and use the arrow keys. Expand **stock changes** to check the individual entries. The dashed line shows today’s reorder level when it is above zero.
+
+Tracking begins with the first count saved as a consumable, or the current count when upgrading to 0.23.0. Earlier activity messages cannot provide reliable opening counts. If a period starts before the first available count, the chart begins at that count. Otherwise it carries the previous balance forward.
+
+Storage Assistant keeps the latest 5,000 readings per consumable locally, including the opening balance. History is included in the administrator’s JSON export and works with dashboard sensors switched off. Deleting an item or saving it as Reusable clears its series. Changing a unit label does not rescale the stored numbers.
+
 ### Report use and purchases to ChatGPT
 
 Keep **OpenAI Conversation** as your main assistant. Follow [the Assist setup](#keep-chatgpt-as-the-main-assistant), turn on **Change quantities** and **Search inventory** for the selected agent, save and start a new conversation. **Add items** lets you start a new supply by voice. You can leave **Create locations** and **Delete items** off. Manage the alert switches and thresholds in the sidebar.

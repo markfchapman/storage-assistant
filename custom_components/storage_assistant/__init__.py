@@ -17,7 +17,7 @@ from homeassistant.helpers.storage import Store
 from .const import DOMAIN, EXPOSE_CONSUMABLES, HOUSEHOLD_SCANS, PANEL, TITLE, VERSION
 from .dashboard import websocket_stock
 from .inventory import Inventory, Problem
-from .manager import Manager
+from .manager import Manager, track_stock
 from .stock_alerts import register_alerts, shopping_entity
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -55,6 +55,9 @@ async def async_setup_entry(hass, entry):
         hass, 1, DOMAIN, private=True, atomic_writes=True, serialize_in_event_loop=False
     )
     manager = Manager(store, await store.async_load(), entry.options)
+    # Save opening balances on upgrade, even if nobody edits the inventory today.
+    if track_stock(manager.data):
+        await store.async_save(manager.data)
     entry.runtime_data = manager
     register_alerts(hass, entry, manager)
     registry = ar.async_get(hass)
@@ -185,6 +188,8 @@ _FIELDS = {
         vol.Required("action"): vol.In(
             [
                 "list",
+                "stock_history",
+                "export",
                 "command",
                 "delete",
                 "save",
@@ -213,6 +218,18 @@ async def websocket(hass, connection, msg):
     owner = ("panel", connection.user.id)
     result = {}
     try:
+        if action == "export":
+            connection.send_result(msg["id"], {"snapshot": manager.data})
+            return
+        if action == "stock_history":
+            iid = msg["fields"]["identifier"]
+            if not manager.data["items"].get(iid, {}).get("consumable"):
+                raise Problem("Choose a consumable to view its history.")
+            connection.send_result(
+                msg["id"],
+                {"points": manager.data.get("stock_history", {}).get(iid, [])},
+            )
+            return
         if action == "command":
             reply = await manager.command(msg["text"], (owner, id(connection)), owner)
             if reply is None:
@@ -223,7 +240,10 @@ async def websocket(hass, connection, msg):
                 action, msg["fields"], owner, msg["revision"]
             )
         if action != "list" or msg["revision"] != manager.data["revision"]:
-            result["inventory"] = manager.data
+            # Keep long time series out of normal inventory refreshes.
+            result["inventory"] = {
+                k: v for k, v in manager.data.items() if k != "stock_history"
+            }
             result["expose_consumables"] = (
                 manager.options.get(EXPOSE_CONSUMABLES) is True
             )

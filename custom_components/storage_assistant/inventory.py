@@ -262,6 +262,7 @@ class Inventory:
         self.data = data
         self.places = data["places"]
         self.items = data["items"]
+        self.stock_operation = None
         # Scoped to this utterance. Standalone commands retain household-wide lookup.
         self.room = (
             next(
@@ -681,6 +682,7 @@ class Inventory:
         if new > MAX_COUNT:
             raise Problem("That would exceed the maximum count. Nothing changed.")
         spot["qty"] = new
+        self.stock_operation = (item, action)
         verb = "Used" if action == "use" else "Added"
         message = (
             f"{verb} {amount(item, quantity)}. {new} left in {self.say(spot['at'])}."

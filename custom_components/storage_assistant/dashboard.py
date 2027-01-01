@@ -1,6 +1,5 @@
 """Bounded dashboard operations for exposed stock sensors."""
 
-from copy import deepcopy
 
 import probatio as vol
 from homeassistant.components import websocket_api
@@ -52,7 +51,7 @@ async def websocket_stock(hass, connection, msg):
                     "This stock sensor is unavailable. Refresh the dashboard."
                 )
             iid = entry.unique_id.removeprefix(f"{entry.config_entry_id}_consumable_")
-            draft = deepcopy(manager.data)
+            draft = manager.draft()
             inv = Inventory(draft)
             item = inv.items.get(iid)
             if not item or not item.get("consumable"):
@@ -74,7 +73,9 @@ async def websocket_stock(hass, connection, msg):
                 )
                 return
             message = inv.adjust_stock(item, spots[0], msg["operation"], 1)
-            await manager.commit(draft, message, ("panel", connection.user.id))
+            await manager.commit(
+                draft, message, ("panel", connection.user.id), inv.stock_operation
+            )
             connection.send_result(msg["id"], {"total": stock_total(item)})
     except Problem as exc:
         connection.send_error(msg["id"], "invalid_request", str(exc))

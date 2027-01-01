@@ -7,7 +7,7 @@ from unittest.mock import Mock
 import pytest
 
 from custom_components.storage_assistant.inventory import Inventory, Problem
-from custom_components.storage_assistant.manager import Manager
+from custom_components.storage_assistant.manager import Manager, track_stock
 
 
 class MemoryStore:
@@ -1426,6 +1426,86 @@ async def test_tag_edit_lookup_and_undo(manager, say):
     await say("Undo that")
     await say("Take Torch from Hall to Office")
     assert "Office" in (await say("List items tagged Prepping")).text
+
+
+async def test_stock_history_upgrade_edits_undo_and_removal(manager, say):
+    await say("Store 6 batteries in Office as a consumable")
+    await say("Also store 2 batteries in Shed")
+    await say("Store torch in Shed")
+    iid = Inventory(manager.data).item_id("batteries")
+    assert [p[1:] for p in manager.data["stock_history"][iid]] == [
+        [6, "start"],
+        [8, "adjust"],
+    ]
+    # Upgrade an old inventory, including a text log but no numeric samples.
+    del manager.data["stock_history"]
+    assert track_stock(manager.data)
+    assert not track_stock(manager.data)
+    baseline = deepcopy(manager.data["stock_history"])
+    assert list(baseline) == [iid]
+    assert baseline[iid][0][1:] == [8, "start"]
+    assert (await say("I used 2 batteries")).follow_up
+    assert manager.data["stock_history"] == baseline
+    await say("From Shed")
+    await say("I bought 3 batteries for Office")
+    points = manager.data["stock_history"][iid]
+    assert [p[1:] for p in points] == [[8, "start"], [6, "use"], [9, "restock"]]
+    assert [p[0] for p in points] == sorted(p[0] for p in points)
+    await say("I used 99 batteries from Office")
+    assert manager.data["stock_history"][iid] == points
+    await say("Undo that")
+    assert manager.data["stock_history"][iid] == points[:-1]
+    fields = dict(
+        kind="items",
+        identifier=iid,
+        name="AA cells",
+        spots=deepcopy(manager.data["items"][iid]["spots"]),
+        minimum=4,
+    )
+    await manager.edit("save", fields, "panel", manager.data["revision"])
+    assert manager.data["stock_history"][iid] == points[:-1]
+    spots = deepcopy(fields["spots"])
+    spots[0]["qty"] = 3
+    await manager.edit(
+        "save", dict(fields, spots=spots), "panel", manager.data["revision"]
+    )
+    assert manager.data["stock_history"][iid][-1][1:] == [3, "adjust"]
+    assert manager.store.data == manager.data
+    saved = deepcopy(manager.data["stock_history"])
+    await manager.edit("delete", fields, "panel", manager.data["revision"])
+    assert iid not in manager.data["stock_history"]
+    await manager.command("undo", "panel")
+    assert manager.data["stock_history"] == saved
+    await manager.edit(
+        "save",
+        dict(fields, consumable=False, spots=spots[:1]),
+        "panel",
+        manager.data["revision"],
+    )
+    assert iid not in manager.data["stock_history"]
+
+
+async def test_stock_history_limit_and_atomic_save(manager, say, monkeypatch):
+    monkeypatch.setattr(
+        "custom_components.storage_assistant.manager.MAX_STOCK_POINTS", 3
+    )
+    await say("Store 4 batteries in Office as a consumable")
+    iid = Inventory(manager.data).item_id("batteries")
+    for _ in range(3):
+        await say("I used one battery")
+    assert [p[1:] for p in manager.data["stock_history"][iid]] == [
+        [3, "start"],
+        [2, "use"],
+        [1, "use"],
+    ]
+    before = deepcopy(manager.data)
+    monkeypatch.setattr(
+        manager.store, "async_save", Mock(side_effect=OSError("disk full"))
+    )
+    with pytest.raises(OSError):
+        await say("I used one battery")
+    assert manager.data == before == manager.store.data
+    assert manager.undo[1]["stock_history"][iid][0][1:] == [4, "start"]
 
 
 async def test_panel_stock_steps_are_per_location_and_revision_checked(manager, say):

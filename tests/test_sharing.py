@@ -81,6 +81,8 @@ async def test_household_read_only_labels():
     )
     for action in (
         "list",
+        "stock_history",
+        "export",
         "command",
         "save",
         "adjust_stock",

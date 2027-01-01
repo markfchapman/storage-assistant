@@ -1,6 +1,5 @@
 """Permission-scoped household inventory tools for the selected Assist agent."""
 
-from copy import deepcopy
 from time import monotonic
 
 import probatio as vol
@@ -239,7 +238,7 @@ class InventoryTool(Tool):
                                 return ToolResult(
                                     data=manager.adjustments[adjustment][1]
                                 )
-                draft = deepcopy(manager.data)
+                draft = manager.draft()
                 inv = Inventory(draft, area_id)
                 reply = apply_change(manager, inv, self.action, args, owner, turn)
                 changed = draft != manager.data and not reply.follow_up
@@ -250,7 +249,7 @@ class InventoryTool(Tool):
                         raise Problem(
                             "That location doesn't exist here. Choose an existing location or enable Create locations."
                         )
-                    await manager.commit(draft, reply.text, owner)
+                    await manager.commit(draft, reply.text, owner, inv.stock_operation)
                 result = {
                     "result": reply.text,
                     "changed": changed,

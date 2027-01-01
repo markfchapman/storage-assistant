@@ -1,7 +1,6 @@
 """Operations for structured Assist tools. Never execute model-supplied commands."""
 
 import re
-from copy import deepcopy
 from dataclasses import dataclass
 from datetime import datetime
 from time import monotonic
@@ -128,7 +127,7 @@ async def confirm_alias(manager, owner, turn, area_id):
         permission and manager.options.get(permission) is not True
     ):
         raise Problem("The original operation is no longer enabled.")
-    draft = deepcopy(manager.data)
+    draft = manager.draft()
     inv = Inventory(draft, area_id)
     note = offer.correction.save(inv)
     if permission:

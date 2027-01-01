@@ -12,6 +12,68 @@ globalThis.customElements={get:()=>undefined,define:(tag,cls)=>{
 await import("../custom_components/storage_assistant/panel.js");
 await import("../custom_components/storage_assistant/consumables-card.js");
 
+test("stock history includes both selected days and separates usage from recounts",()=>{
+  const {panel}=fixture();
+  const now=new Date(2026,4,6,12);
+  const series=[
+    [+new Date(2026,4,1),12,"start"],[+new Date(2026,4,2,11),8,"use"],
+    [+new Date(2026,4,3),6,"use"],[+new Date(2026,4,3,15),9,"restock"],
+    [+new Date(2026,4,4,12),7,"adjust"],[+new Date(2026,4,4,23,59,59,999),0,"use"],
+    [+new Date(2026,4,5),15,"restock"],
+  ];
+  const result=panel.stockWindow(series,{days:"custom",from:"2026-05-03",to:"2026-05-04"},now);
+  assert.deepEqual(result.points.map(p=>p.qty),[8,6,9,7,0,0]);
+  assert.equal(result.used,9);
+  assert.equal(result.restocked,3);
+  assert.equal(result.adjusted,-2);
+  assert.equal(result.partial,false);
+  const single=panel.stockWindow(series,{days:"custom",from:"2026-05-06",to:"2026-05-06"},now);
+  assert.equal(single.to,+now);
+  assert.equal(single.used,0);
+  assert.equal(single.restocked,0);
+  assert.deepEqual(single.points.map(p=>p.qty),[15,15]);
+});
+
+test("stock history only plots known counts and accepts zero at the start",()=>{
+  const {panel}=fixture();
+  const now=new Date(2026,2,30,12),first=+new Date(2026,2,29,3);
+  const series=[[first,0,"start"],[first,5,"restock"],[first,3,"use"]];
+  const weekly=panel.stockWindow(series,{days:"7"},now);
+  assert.equal(weekly.partial,true);
+  assert.equal(weekly.from,first);
+  assert.deepEqual(weekly.points.map(p=>p.qty),[0,5,3,3]);
+  assert.equal(weekly.used,2);
+  assert.equal(weekly.restocked,5);
+  assert.equal(panel.stockWindow(series,{days:"all"},now).partial,false);
+  const custom=(from,to)=>panel.stockWindow(series,{days:"custom",from,to},now);
+  assert.match(custom("2026-03-20","2026-03-28").error,/No records/);
+  assert.match(custom("2026-03-30","2026-03-29").error,/end date/);
+  assert.match(custom("2026-03-20","2026-03-31").error,/today/);
+  assert.match(custom("","").error,/Choose/);
+  assert.match(panel.stockWindow([],{days:"all"},now).error,/No quantities/);
+  const earlier=[[+new Date(2025,1,1),22,"start"]];
+  for(const days of [7,30,90,365]){
+    const result=panel.stockWindow(earlier,{days:String(days)},now);
+    assert.equal(result.from,+new Date(2026,2,31-days));
+    assert.equal(result.points[0].qty,22);
+  }
+});
+
+test("stock chart links are limited to consumables and escape the item name",()=>{
+  const {panel,list}=fixture();
+  panel.tab="items";
+  panel.drawList();
+  assert.doesNotMatch(list.innerHTML,/data-stock-history/);
+  panel.data.items.keys.consumable=true;
+  panel.data.items.keys.name='Cells "A" <test>';
+  panel.drawList();
+  assert.match(list.innerHTML,/data-stock-history="keys"/);
+  assert.match(list.innerHTML,/View stock history for Cells &quot;A&quot; &lt;test&gt;/);
+  panel.data.items.keys.consumable=false;
+  panel.drawStock();
+  assert.match(list.innerHTML,/No consumables yet/);
+});
+
 function fixture(){
   const panel=Object.create(Panel.prototype);
   const list={innerHTML:"",children:[]},size={};
