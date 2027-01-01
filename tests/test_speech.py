@@ -656,6 +656,7 @@ async def test_learned_aliases_survive_restart_and_apply_to_other_cells(manager,
     )
     inv = Inventory(manager.data)
     assert inv.places[inv.resolve("Kallax")]["aliases"] == ["Calax"]
+    assert "display_alias" not in inv.places[inv.resolve("Kallax")]
     assert inv.places.keys() == before["places"].keys()
     assert (await say("Find Dremel")).follow_up
     assert "B2" in (await say("yes")).text
@@ -851,6 +852,98 @@ async def test_panel_checks_manual_aliases_and_managed_locations(manager, say):
     fields["identifier"] = Inventory(manager.data).resolve("Catch-all")
     with pytest.raises(Problem, match="automatically"):
         await manager.edit("add_alias", fields, "panel", manager.data["revision"])
+
+
+async def test_display_alias_keeps_cell_address_voice_and_inventory(manager, say):
+    await manager.sync_areas({"o": ("Office", [])})
+    inv = Inventory(manager.data)
+    unit = inv.add_place("Kallax", inv.resolve("Office"))
+    inv.add_grid(unit, 7, 5, letters_across=True)
+    cell = inv.resolve("Kallax C6")
+    inv.places[cell]["compartment_label"] = "Drawer"
+    target = {"kind": "places", "identifier": cell}
+
+    async def edit(action, **fields):
+        return await manager.edit(
+            action, {**target, **fields}, "panel", manager.data["revision"]
+        )
+
+    await edit(
+        "add_alias",
+        alias="Battery Drawer, Power supplies",
+        display_alias="battery drawer",
+    )
+    assert "C6" in (await say("Store AA cells in the battery drawer")).text
+    assert "AA cells" in (await say("What's in Power supplies?")).text
+    restarted = Manager(manager.store, deepcopy(manager.store.data))
+    inv = Inventory(restarted.data)
+    assert inv.resolve("Kallax C6") == inv.resolve("Battery Drawer") == cell
+    assert inv.places[cell]["display_alias"] == "Battery Drawer"
+    assert inv.path(cell) == "Office / Kallax / C6"
+    assert len(inv.places) == 37
+    contents = inv.label_contents(cell)
+    await edit("edit_alias", alias="Battery Drawer", name="Spare batteries")
+    assert manager.data["places"][cell]["display_alias"] == "Spare batteries"
+    await edit(
+        "edit_alias",
+        alias="Power supplies",
+        name="Power supplies",
+        display_alias="Power supplies",
+    )
+    await edit("remove_alias", alias="Power supplies")
+    assert "display_alias" not in manager.data["places"][cell]
+    assert "Undone" in (await say("undo", "panel")).text
+    assert manager.data["places"][cell]["display_alias"] == "Power supplies"
+    assert Inventory(manager.data).label_contents(cell) == contents
+    assert manager.data["items"] == restarted.data["items"]
+
+
+async def test_display_alias_is_optional_local_and_atomic(manager, say):
+    iid, pid = await learn_test_aliases(manager, say)
+    before = deepcopy(manager.data)
+    target = {"kind": "places", "identifier": pid}
+    for fields in (
+        {**target, "alias": "Tools", "display_alias": "Missing"},
+        {
+            "kind": "items",
+            "identifier": iid,
+            "alias": "Tools",
+            "display_alias": "Tools",
+        },
+    ):
+        with pytest.raises(Problem, match="[Dd]isplay alias"):
+            await manager.edit("add_alias", fields, "panel", before["revision"])
+        assert manager.data == before
+    record = before["places"][pid]
+    fields = {
+        **target,
+        "name": record["name"],
+        "parent": record["parent"],
+        "aliases": [*record["aliases"], "Supplies"],
+        "display_alias": "Supplies",
+    }
+    await manager.edit("save", fields, "panel", before["revision"])
+    saved = manager.data["places"][pid]
+    assert saved["display_alias"] == "Supplies"
+    assert saved["learned_aliases"] == record["learned_aliases"]
+    with pytest.raises(Problem, match="Refresh"):
+        await manager.edit(
+            "save", {**fields, "display_alias": ""}, "panel", before["revision"]
+        )
+    await manager.edit(
+        "save", {**fields, "display_alias": ""}, "panel", manager.data["revision"]
+    )
+    assert "display_alias" not in manager.data["places"][pid]
+    assert manager.data["places"][pid]["aliases"] == fields["aliases"]
+    await manager.edit("save", fields, "panel", manager.data["revision"])
+    fields.pop("display_alias")
+    await manager.edit(
+        "save",
+        {**fields, "aliases": record["aliases"]},
+        "panel",
+        manager.data["revision"],
+    )
+    assert "display_alias" not in manager.data["places"][pid]
 
 
 async def test_alias_editor_preserves_learning_and_undo(manager, say):

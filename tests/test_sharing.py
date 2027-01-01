@@ -46,7 +46,12 @@ async def test_household_read_only_labels():
         await manager.command(command, "speaker")
     inv = Inventory(manager.data)
     label = inv.resolve("Parts Rack D2")
-    inv.places[label].update(compartment_label="Drawer", photo="private")
+    inv.places[label].update(
+        compartment_label="Drawer",
+        photo="private",
+        aliases=["Secret drawer"],
+        display_alias="Secret drawer",
+    )
     inv.item("keys").update(aliases=["secret"], photo="private", tags=["Camping"])
     before = deepcopy(manager.data)
     request = websocket_contents._ws_schema(

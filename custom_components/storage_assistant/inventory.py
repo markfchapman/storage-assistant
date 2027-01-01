@@ -903,6 +903,12 @@ class Inventory:
                 n: learned[key(n)] for n in fields["aliases"] if key(n) in learned
             }
         record.update(fields)
+        if kind == "places" and (display := record.pop("display_alias", None)):
+            # Editing a location may change case or remove the chosen name.
+            for alias in fields["aliases"]:
+                if key(alias) == key(display):
+                    record["display_alias"] = alias
+                    break
         if photo is not None:
             if photo:
                 if len(photo) > 160000 or not re.fullmatch(
@@ -912,6 +918,22 @@ class Inventory:
                 record["photo"] = photo
             else:
                 record.pop("photo", None)
+
+    def set_display_alias(self, identifier, value):
+        """Choose a local location alias explicitly, independently of speech learning."""
+        record = self.places.get(identifier)
+        if not record:
+            raise Problem("That location no longer exists. Refresh the inventory.")
+        self._check_storage(identifier)
+        if not value.strip():
+            record.pop("display_alias", None)
+            return
+        target = key(location(value))
+        for alias in record["aliases"]:
+            if key(alias) == target:
+                record["display_alias"] = alias
+                return
+        raise Problem("Choose a display alias from this location’s other names.")
 
     def edit_alias(self, kind, identifier, alias, replacement):
         """Add a comma-separated batch, or change one existing local alias."""
@@ -923,10 +945,13 @@ class Inventory:
         if kind == "places":
             self._check_storage(identifier)
         title = record["name"] if kind == "items" else self.path(identifier)
+        displayed = alias is not None and record.get("display_alias") == alias
         if replacement is None:
             if alias is None:
                 raise Problem("Enter an alias.")
             record["aliases"].remove(alias)
+            if displayed:
+                record.pop("display_alias")
             record.setdefault("learned_aliases", {}).pop(alias, None)
             return f'Removed "{alias}" from {title}.'
         if alias is not None and "," in replacement:
@@ -965,6 +990,8 @@ class Inventory:
             return f"Added {len(additions)} aliases for {title}."
 
         new = additions[0]
+        if displayed:
+            record["display_alias"] = new
         if learned:
             record["learned_aliases"][new] = learned
         return f'Changed "{alias}" to "{new}" for {title}.'

@@ -306,6 +306,16 @@ Only a single clear match is offered. Answer the specific question immediately, 
 
 Aliases are shared by the household. Turning learning off stops new offers and keeps the names you already confirmed.
 
+### Give a compartment a display alias
+
+Open **Locations**, choose a unit, select a compartment and choose **Edit**. Leave **Name** as its grid reference, for example **C6**. Enter `Battery Drawer` under **Other names for voice searches**, choose it under **Display alias** and save the location.
+
+The grid keeps **C6** and shows **Battery Drawer** above the compartment type and item count. The location picker shows **Office / Kallax / C6 · Drawer [Battery Drawer]**. The original address and printed QR codes still work.
+
+Select **Usual home**, **Current location** or the location filter and type part of a room, unit, code, type or alias. Try `Office battery`, `Kallax drawer` or `C6`. Select a match, or use the arrow keys and Enter. Escape cancels without changing the selection. **Same as home** is still available for the current location.
+
+You can also choose a display alias when adding or editing a location alias on the **Aliases** tab. Only one name is shown. All saved names still work for searches and voice commands, including learned corrections. Choose **No display alias** to hide it without removing the alias. Renaming the selected alias on the **Aliases** tab updates the display, and removing it clears the choice.
+
 ### Review and correct aliases
 
 Open **Storage Assistant → Aliases** as an administrator. You can add names in advance, even with **Learn confirmed aliases** switched off.

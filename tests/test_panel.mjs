@@ -141,6 +141,53 @@ test("search finds spoken variants of items and labelled grid paths",()=>{
   assert.match(list.innerHTML,/Kallax/);
 });
 
+test("the display alias follows the address and other names are only searched",()=>{
+  const {panel,list}=fixture(),{places}=panel.data;
+  places.room.area_aliases=["Study"];
+  places.unit.name="Kallax";
+  places.unit.aliases=["Calax"];
+  places.cell.name="C6";
+  places.cell.aliases=["Battery <Drawer>","Power supplies"];
+  places.cell.display_alias="Battery <Drawer>";
+  panel.paths=Object.keys(places).map(id=>[id,panel.path(id)]);
+  assert.match(panel.options("cell"),/Office +\/ +Kallax +\/ +C6 · Drawer \[Battery &lt;Drawer&gt;\]/);
+  assert.doesNotMatch(panel.options("cell"),/Calax|Power supplies|<Drawer>/);
+  assert.equal(panel.path("cell",false).includes("Battery"),false);
+  for(const query of ["battery","c6","kallax drawer","office battery","study power","supplies calax"]){
+    panel.query=query;
+    panel.tab="items";
+    panel.drawList();
+    assert.match(list.innerHTML,/Battery &lt;Drawer&gt;/,query);
+    panel.tab="places";
+    panel.drawList();
+    assert.match(list.innerHTML,/data-open="cell"/,query);
+    assert.doesNotMatch(list.innerHTML,/Power supplies|Calax|<Drawer>/);
+  }
+  panel.query="workshop battery";
+  panel.drawList();
+  assert.doesNotMatch(list.innerHTML,/data-open="cell"/);
+});
+
+test("grid keeps the code and shows the selected alias, type and distinct item count",()=>{
+  const {panel,list}=fixture(),{places,items}=panel.data;
+  panel.tab="places";
+  panel.scope="unit";
+  places.cell.name="A1";
+  places.cell.aliases=["Battery Drawer","Calax"];
+  places.cell.learned_aliases={Calax:{}};
+  places.cell.display_alias="Battery Drawer";
+  items.keys.spots.push({at:"cell",home:"loose",qty:1});
+  items.cells={name:"Coin cells",aliases:[],spots:[{at:"cell",home:"cell",qty:30}]};
+  panel.drawList();
+  assert.match(list.innerHTML,/<strong>A1<\/strong><span class="slot-alias">Battery Drawer<\/span>/);
+  assert.match(list.innerHTML,/Drawer · 2 items/);
+  assert.doesNotMatch(list.innerHTML,/Calax/);
+  delete places.cell.display_alias;
+  panel.drawList();
+  assert.doesNotMatch(list.innerHTML,/Battery Drawer|Calax/);
+  assert.match(list.innerHTML,/Coin cells \+1/);
+});
+
 test("alias filters show editable local names, including older unclassified aliases",()=>{
   const {panel,list}=fixture();
   panel.tab="aliases";

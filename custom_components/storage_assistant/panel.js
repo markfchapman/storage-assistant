@@ -5,7 +5,7 @@ const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({
 const stockTotal = item => item.spots.reduce((n,s)=>n+s.qty,0);
 const isLow = item => item.consumable && item.spots.every(s=>s.qty!=null) && stockTotal(item)<=(item.minimum??0);
 const quantity = (item,spot) => spot.qty==null?"":"× "+spot.qty+(item.unit?" "+item.unit:"");
-const parseTags = value => value.split(",").map(s=>s.trim().replace(/\s+/g," ")).filter(Boolean);
+const splitNames = value => value.split(",").map(s=>s.trim().replace(/\s+/g," ")).filter(Boolean);
 const tagChoices = items => {
   const tags=new Map();
   for(const item of Object.values(items))for(const tag of item.tags||[]){
@@ -39,12 +39,40 @@ const gridLayout = (places,parent,ids) => {
   return {rows,columns,across,cells};
 };
 const placeTitle = p => p.compartment_label ? p.name+" · "+p.compartment_label : p.name;
+const displayTitle = p => placeTitle(p)+(p.display_alias?" ["+p.display_alias+"]":"");
+const aliasChoice = `<label>Display alias (optional)<select name="display_alias"></select>
+  <small>Choose one alias to show beside the location. All aliases still work for search and voice.</small></label>`;
+// Keep the choice in sync with comma-separated names, including unsaved additions.
+function bindAliasChoice(form,input,record,editing){
+  const select=form.elements.display_alias;
+  if(!select)return;
+  let selected=record.display_alias||"";
+  let follow=!!editing&&selected===editing;
+  const update=()=>{
+    const names=splitNames(input.value);
+    const saved=(record.aliases||[]).filter(n=>n!==editing);
+    const choices=[...new Set([...saved,...names])];
+    select.innerHTML='<option value="">No display alias</option>'+choices.map(n=>
+      `<option value="${esc(n)}">${esc(n)}</option>`).join("");
+    select.value=(follow?names[0]:choices.find(n=>n.toLowerCase()===selected.toLowerCase()))||"";
+  };
+  select.onchange=()=>{
+    selected=select.value;
+    follow=!!editing&&!!selected&&selected===input.value.trim();
+  };
+  input.addEventListener("input",update);
+  update();
+}
 // Also match the spoken form of a saved name or path without editing the record.
 const searchKey = text => text.toLowerCase().replace(/\s+\/\s+/g," ")
   .replace(/\b[a-z]{4,}\b/g,word=>word.replace(/([a-z])\1+/g,"$1").replace(/^c(?=[aou])/,"k"));
 const matchesQuery = query => {
   const folded=searchKey(query);
   return text=>!query||text.toLowerCase().includes(query)||searchKey(text).includes(folded);
+};
+const matchesLocation = query => {
+  const terms=query.toLowerCase().split(/[\s/·\[\]]+/).filter(Boolean).map(matchesQuery);
+  return text=>terms.every(match=>match(text));
 };
 const glyph = name => `<ha-icon icon="mdi:${name}" aria-hidden="true"></ha-icon>`;
 const brand = `<svg width="33" height="33" viewBox="0 0 64 64" aria-hidden="true">
@@ -427,6 +455,37 @@ div.record.place:hover{background:transparent}
 @media(max-width:350px){
   #tools:has(#source):not(:has(#item-type)) :is(#scope,#source){grid-column:1/-1}
 }
+.slot .slot-alias,.slot:not(.full) .slot-alias{color:var(--accent-ink);font-weight:650;white-space:normal;overflow-wrap:anywhere}
+.slot:has(.slot-alias) .slot-label{display:block;font-weight:450;white-space:normal;overflow-wrap:anywhere}
+.alias-display{color:var(--accent-ink);font-weight:600}
+.location-trigger{width:100%;min-width:0;justify-content:space-between;text-align:left;padding:10px 12px;
+  border:1px solid var(--line);background:var(--surface);font-weight:400;line-height:1.4}
+.location-trigger span{min-width:0;overflow-wrap:anywhere}
+.location-trigger ha-icon{flex:none;color:var(--muted);--mdc-icon-size:18px}
+#tools .location-trigger span{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#tools .location-trigger span b{display:block;overflow:hidden;text-overflow:ellipsis}
+#tools .location-trigger{height:100%;min-height:42px;padding-inline:10px;gap:5px}
+#tools:has(#item-type) #scope{max-width:100%}
+.spot label:has(.location-trigger){align-self:stretch}
+.spot .location-trigger{flex:1}
+.location-trigger b,.location-match b{color:var(--accent-ink);font-weight:650}
+.location-picker{width:min(560px,94vw);padding:0}
+.location-picker[open]{display:flex;flex-direction:column;margin:clamp(12px,10dvh,100px) auto auto;max-height:84dvh}
+.location-picker .top{padding:14px 18px 8px 22px}
+.location-picker .search{width:auto;margin:0 20px 12px;font-size:16px}
+.location-picker [role=status]{padding:0 22px 10px}
+#location-results{overflow:auto;overscroll-behavior:contain;border-top:1px solid var(--line);max-height:52dvh}
+.location-match{display:flex;gap:12px;align-items:center;min-height:48px;padding:12px 22px;cursor:pointer;overflow-wrap:anywhere}
+.location-match b,.location-trigger b{display:inline-block;max-width:100%;vertical-align:top}
+.location-match+.location-match{border-top:1px solid var(--line)}
+.location-match[aria-selected=true]{background:var(--tint);box-shadow:inset 4px 0 var(--accent)}
+.location-match:hover{background:var(--hover)}
+.location-match ha-icon{margin-left:auto;flex:none;color:var(--accent-ink)}
+@media(max-width:540px){
+  .spot label:has(.location-trigger),.spot.supply label:has(.location-trigger){flex:1 1 100%}
+  .location-picker .search{margin-inline:14px}
+  .location-match{padding:12px 16px}
+}
 `;
 
 class StoragePanel extends HTMLElement {
@@ -574,7 +633,7 @@ class StoragePanel extends HTMLElement {
   connectedCallback(){
     if(window.location.pathname.startsWith("/storage-assistant/"))this.setTarget(window.location.pathname);
     if(this.ha)this.load();
-    this.poll=setInterval(()=>{if(!document.hidden && !this.$("dialog")?.open)this.load()},15000);
+    this.poll=setInterval(()=>{if(!document.hidden && !this.$("dialog[open]"))this.load()},15000);
   }
   disconnectedCallback(){clearInterval(this.poll);clearTimeout(this.noticeTimer);this.reading=null}
   notify(text){
@@ -663,10 +722,21 @@ class StoragePanel extends HTMLElement {
     if(this.$(".bar").getBoundingClientRect().top<this.getBoundingClientRect().top)
       this.$(".bar").scrollIntoView({block:"start"});
   }
-  path(id){
+  path(id,display=true){
     const parts=[];
-    while(id){const p=this.data.places[id];parts.unshift(placeTitle(p));id=p.parent}
+    while(id){
+      const p=this.data.places[id];
+      parts.unshift(display&&!parts.length?displayTitle(p):placeTitle(p));
+      id=p.parent;
+    }
     return parts.join("  /  ");
+  }
+  locationText(id,path=this.path(id)){
+    const words=[path];
+    for(let p=this.data.places[id];p;p=this.data.places[p.parent]){
+      words.push(...(p.aliases||[]),...(p.area_aliases||[]));
+    }
+    return words.join(" ");
   }
   contains(id,parent){
     while(id && id!==parent)id=this.data.places[id].parent;
@@ -680,6 +750,97 @@ class StoragePanel extends HTMLElement {
     return this.paths.filter(([id])=>(!forParent||!this.data.places[id].catch_all)&&
       (!exclude||!this.contains(id,exclude))).map(([id,path])=>
       `<option value="${esc(id)}" ${selected===id?"selected":""}>${esc(path)}</option>`).join("");
+  }
+  // Keep the original options, values and FormData handling for every field.
+  searchableLocation(select,label){
+    if(!select.options.length)return;
+    if(select.selectedIndex<0)select.selectedIndex=0;
+    const button=document.createElement("button");
+    button.type="button";
+    button.className="location-trigger";
+    button.setAttribute("aria-haspopup","dialog");
+    if(select.id){button.id=select.id;select.removeAttribute("id")}
+    select.before(button);
+    select.hidden=true;
+    const caption=option=>{
+      const alias=this.data.places[option.value]?.display_alias;
+      return alias?`${esc(this.path(option.value,false))} <b>[${esc(alias)}]</b>`:esc(option.text);
+    };
+    const sync=()=>{
+      const option=select.selectedOptions[0];
+      button.title=option.text;
+      button.setAttribute("aria-label",label+" · "+option.text);
+      button.innerHTML=`<span>${caption(option)}</span>${glyph("chevron-down")}`;
+    };
+    sync();
+    button.onclick=()=>{
+      const choices=Array.from(select.options).filter(o=>!o.disabled&&(!select.required||o.value))
+        .map(option=>({value:option.value,html:caption(option),text:this.locationText(option.value,option.text)}));
+      this.pickLocation(label,choices,select.value,value=>{
+        select.value=value;
+        sync();
+        select.dispatchEvent(new Event("change",{bubbles:true}));
+      });
+    };
+    select.oninvalid=event=>{event.preventDefault();button.focus();button.click()};
+  }
+  pickLocation(label,choices,current,choose){
+    const dialog=document.createElement("dialog");
+    dialog.className="location-picker";
+    dialog.setAttribute("aria-labelledby","location-heading");
+    dialog.innerHTML=`<div class="top"><h2 id="location-heading">${esc(label)}</h2>
+      <button type="button" class="icon" aria-label="Cancel">${glyph("close")}</button></div>
+      <div class="search">${glyph("magnify")}<input role="combobox" autocomplete="off" autofocus
+        aria-label="Search locations" aria-autocomplete="list" aria-expanded="true" aria-controls="location-results"
+        placeholder="Room, unit, code, type or alias"></div>
+      <p class="muted" role="status"></p>
+      <div id="location-results" role="listbox" aria-label="${esc(label)}"></div>`;
+    this.root.append(dialog);
+    const input=dialog.querySelector("input"),list=dialog.querySelector("[role=listbox]");
+    let results=[],active=-1;
+    const highlight=index=>{
+      list.children[active]?.setAttribute("aria-selected","false");
+      active=index;
+      const row=list.children[active];
+      if(!row){input.removeAttribute("aria-activedescendant");return}
+      row.setAttribute("aria-selected","true");
+      input.setAttribute("aria-activedescendant",row.id);
+      row.scrollIntoView({block:"nearest"});
+    };
+    const render=()=>{
+      const match=matchesLocation(input.value);
+      results=choices.filter(c=>match(c.text));
+      dialog.querySelector("[role=status]").textContent=results.length?
+        results.length+(results.length===1?" match":" matches"):"No matches. Try another name or code.";
+      list.innerHTML=results.map((c,i)=>`<div class="location-match" id="location-${i}" data-index="${i}" role="option"
+        aria-selected="false"><span>${c.html}</span>${c.value===current?glyph("check"):""}</div>`).join("");
+      active=-1;
+      list.scrollTop=0;
+      const previous=input.value?-1:results.findIndex(c=>c.value===current);
+      highlight(results.length?Math.max(0,previous):-1);
+    };
+    const select=index=>{
+      if(!results[index])return;
+      dialog.close();
+      choose(results[index].value);
+    };
+    input.oninput=render;
+    input.onkeydown=e=>{
+      if(e.isComposing)return;
+      if(e.key==="Enter"){e.preventDefault();select(active)}
+      if(results.length&&["ArrowUp","ArrowDown"].includes(e.key)){
+        e.preventDefault();
+        highlight((active+(e.key==="ArrowDown"?1:-1)+results.length)%results.length);
+      }
+    };
+    list.onclick=e=>{
+      const row=e.target.closest("[role=option]");
+      if(row)select(Number(row.dataset.index));
+    };
+    dialog.querySelector("button").onclick=()=>dialog.close();
+    dialog.onclose=()=>dialog.remove();
+    dialog.showModal();
+    render();
   }
   draw(){
     if(!this.data)return;
@@ -753,12 +914,14 @@ class StoragePanel extends HTMLElement {
     }
     if(this.$("#quick"))this.$("#quick").onclick=()=>this.quickSetup();
     if(this.$("#create"))this.$("#create").onclick=()=>this.editor(this.tab,null,this.scope);
-    if(this.$("#scope")){
-      this.$("#scope").value=isItem?this.scope:rooms.find(id=>this.contains(this.scope,id))||"";
-      this.$("#scope").onchange=e=>{
+    const scope=this.$("#scope");
+    if(scope){
+      scope.value=isItem?this.scope:rooms.find(id=>this.contains(this.scope,id))||"";
+      scope.onchange=e=>{
         if(!isItem)this.changeTab("places",e.target.value);
         else{this.scope=e.target.value;this.drawList()}
       };
+      this.searchableLocation(scope,isItem?"Filter by location":"Go to room");
     }
     this.drawList();
   }
@@ -770,7 +933,7 @@ class StoragePanel extends HTMLElement {
     const {places,items}=this.data;
     const here=this.scope;
     const search=this.query;
-    const test=matchesQuery(search);
+    const test=matchesLocation(search);
     const match=values=>test(values.join(" "));
     const number=(n,unit)=>n+" "+unit+(n===1?"":"s");
     const open=(id,body,cls="record place")=>
@@ -781,7 +944,7 @@ class StoragePanel extends HTMLElement {
     let html="";
     if(here){
       const crumbs=parents.map(id=>glyph("chevron-right")+(id===here?
-        `<strong aria-current="location">${esc(placeTitle(places[id]))}</strong>`:open(id,esc(placeTitle(places[id])),""))).join("");
+        `<strong aria-current="location">${esc(displayTitle(places[id]))}</strong>`:open(id,esc(displayTitle(places[id])),""))).join("");
       html=`<div class="branch"><div class="trail" aria-label="Location path">${open("","Home","")}${crumbs}</div>
         <button data-id="${esc(here)}">${glyph("pencil-outline")}Edit</button>
         <button data-labels>${glyph("printer-outline")}Print labels</button>
@@ -818,7 +981,7 @@ class StoragePanel extends HTMLElement {
     let ids;
     if(search){
       ids=this.paths.filter(([id,path])=>id!==here&&(!here||this.contains(id,here))&&this.matchesSource(id)&&
-        match([path,...places[id].aliases,...(places[id].area_aliases||[])])).map(([id])=>id);
+        test(this.locationText(id,path))).map(([id])=>id);
     }else if(promoted){
       ids=this.paths.map(([id])=>id).filter(id=>!places[id].area_id&&
         (!places[id].parent||places[places[id].parent].area_id));
@@ -833,7 +996,7 @@ class StoragePanel extends HTMLElement {
       const preview=(search||promoted)?this.path(p.parent):(children.get(id)||[]).slice(0,3).map(k=>places[k].name).join(" · ")+(sub>3?" …":"");
       const label=[sub?number(sub,"location"):"",count?number(count,"item"):sub?"":"Empty"].filter(Boolean).join(" · ");
       return open(id,`<span class="title">${this.thumbnail(p,p.area_id?"home-outline":"archive-outline")}
-        <span>${esc(placeTitle(p))}${preview?`<span class="sub">${esc(preview)}</span>`:""}</span></span>
+        <span>${esc(displayTitle(p))}${preview?`<span class="sub">${esc(preview)}</span>`:""}</span></span>
         <span class="detail">${label}</span>${glyph("chevron-right")}`);
     };
     if(!here&&!search){
@@ -850,10 +1013,13 @@ class StoragePanel extends HTMLElement {
           <div class="shelf" style="--columns:${columns}">`;
         for(let r=0;r<rows;r++)for(let c=0;c<columns;c++){
           const code=address(r,c,across);
-          const id=cells.get(code), label=places[id].compartment_label;
+          const id=cells.get(code), {compartment_label:label,display_alias:alias}=places[id];
           const names=[...(contents.get(id)||[])];
           const summary=names.length?names[0]+(names.length>1?" +"+(names.length-1):""):children.has(id)?number(children.get(id).length,"location"):"Empty";
-          html+=open(id,`<strong>${code}</strong>${label?`<span class="slot-label">${esc(label)}</span>`:""}<span title="${esc(names.join(", "))}">${esc(summary)}</span>`,
+          const detail=alias?
+            `<span class="slot-alias">${esc(alias)}</span><span class="slot-label" title="${esc(names.join(", "))}">${esc([label,names.length?number(names.length,"item"):summary].filter(Boolean).join(" · "))}</span>`:
+            `${label?`<span class="slot-label">${esc(label)}</span>`:""}<span title="${esc(names.join(", "))}">${esc(summary)}</span>`;
+          html+=open(id,`<strong>${code}</strong>${detail}`,
             "slot"+(names.length||children.has(id)?" full":""));
           drawn.add(id);
         }
@@ -933,7 +1099,7 @@ class StoragePanel extends HTMLElement {
         const when=Date.parse(info?.at);
         const detail=Number.isFinite(when)?date.format(when):"";
         return `<div class="alias-row alias-entry" data-kind="${kind}" data-owner="${esc(id)}" data-alias="${esc(alias)}">
-          <strong class="alias-name">${esc(alias)}</strong>
+          <strong class="alias-name">${esc(alias)}${!item&&record.display_alias===alias?'<span class="sub alias-display">Display alias</span>':""}</strong>
           <div class="title">${this.thumbnail(record,item?"package-variant-closed":"archive-outline",item)}
             <span>${esc(title)}<span class="sub">${type}${path?" · "+esc(path):""}</span></span></div>
           <div class="alias-origin">${info?`<span class="learned">${glyph("microphone-outline")}Learned</span>
@@ -971,9 +1137,9 @@ class StoragePanel extends HTMLElement {
     const search=this.$("#alias-search"),type=this.$("#alias-filter"),list=this.$("#alias-options");
     search.value=query;type.value=filter||"";
     const render=()=>{
-      const terms=search.value.toLowerCase().trim().split(/\s+/).map(matchesQuery);
-      const matches=choices.filter(({kind,title,path})=>(!type.value||type.value===kind)&&
-        terms.every(match=>match(title+" "+path)));
+      const match=matchesLocation(search.value);
+      const matches=choices.filter(({kind,id,title,path})=>(!type.value||type.value===kind)&&
+        match(kind==="places"?this.locationText(id,title):title+" "+path));
       list.innerHTML=matches.map(({kind,id,title,path})=>{
         const item=kind==="items";
         return `<button type="button" data-kind="${kind}" data-owner="${esc(id)}">
@@ -1017,7 +1183,8 @@ class StoragePanel extends HTMLElement {
           <p id="alias-hint" class="muted">${hint}</p>`:
         remove?`<p class="alias-confirm">Remove <strong>“${esc(alias)}”</strong> as an alias? The ${item?"item":"location"} and its other names will stay the same.</p>`:
         `<label>Alias<input name="alias" class="field" value="${esc(alias)}" autofocus required maxlength="120" autocomplete="off"></label>
-          <p class="muted">Only this voice search name will change.</p>`}
+          <p class="muted">The original ${item?"item":"location"} name stays the same.</p>`}
+      ${!item&&!remove?aliasChoice:""}
       <div id="error" role="alert"></div><div class="row">
         <button type="button" id="cancel" class="push" ${remove?"autofocus":""}>Cancel</button>
         <button type="submit" class="${remove?"danger secondary":"primary"}">${remove?"Remove alias":"Save alias"}</button>
@@ -1028,11 +1195,17 @@ class StoragePanel extends HTMLElement {
     const submit=form.querySelector('[type="submit"]');
     const input=form.elements.namedItem("alias");
     if(input){
+      const display=form.elements.display_alias;
+      if(display){
+        bindAliasChoice(form,input,record,alias);
+        display.addEventListener("change",()=>input.oninput());
+      }
       input.oninput=()=>{
         const error=this.$("#error");
         error.textContent="";
         if(!adding){
-          submit.disabled=!input.value.trim()||input.value.trim()===alias;
+          const changed=display&&display.value!==(record.display_alias||"");
+          submit.disabled=!input.value.trim()||(input.value.trim()===alias&&!changed);
           return;
         }
         const count=input.value.split(",").filter(s=>s.trim()).length;
@@ -1053,6 +1226,7 @@ class StoragePanel extends HTMLElement {
       if(submit.disabled)return;
       const fields={kind,identifier:owner,alias:adding?input.value.trim():alias};
       if(!remove&&!adding)fields.name=input.value.trim();
+      if(form.elements.display_alias)fields.display_alias=form.elements.display_alias.value;
       submit.disabled=true;
       if(input)input.disabled=true;
       try{
@@ -1099,6 +1273,7 @@ class StoragePanel extends HTMLElement {
     const search=matchesQuery(this.query);
     let rows=[],head="";
     if(this.tab==="items"){
+      const locationSearch=matchesLocation(this.query);
       head=`<div class="head"><span>Item</span><span>Type</span>
         <div class="batch"><span>Current location</span><span class="count">Quantity</span><span>Usual home</span></div></div>`;
       const holding=this.data.places[this.scope]?.catch_all;
@@ -1115,7 +1290,8 @@ class StoragePanel extends HTMLElement {
         if(!matches.length)continue;
         const spots=this.source||holding?matches:i.spots;
         const away=spots.some(p=>p.qty!==0&&p.at!==p.home);
-        if(!search([i.name,...i.aliases,...tags,...spots.flatMap(p=>[this.path(p.at),this.path(p.home)])].join(" ")))continue;
+        if(this.query&&!search([i.name,...i.aliases,...tags].join(" "))&&
+          !spots.some(p=>locationSearch(this.locationText(p.at))||locationSearch(this.locationText(p.home))))continue;
         rows.push(`<div class="record" data-id="${esc(id)}">
           <button class="title" data-item="${esc(id)}">${this.thumbnail(i,"package-variant-closed",away)}
           <span>${esc(i.name)}${isLow(i)?` <span class="stock-badge">${stockTotal(i)?"Low stock":"Out of stock"}</span>`:""}${spots.length>1?`<span class="sub">${spots.length} locations</span>`:""}
@@ -1149,6 +1325,7 @@ class StoragePanel extends HTMLElement {
     const target=/^\/contents(?:\/|$)/.test(suffix)
       ? /^\/contents\/([0-9a-f]{32})\/?$/.exec(suffix)?.[1]||"missing" : "";
     if(target===(this.scanId||""))return;
+    this.$(".location-picker")?.close();
     this.$("dialog")?.close();
     this.scanId=target;
     this.source=this.itemTypeFilter=this.tagFilter="";
@@ -1200,7 +1377,7 @@ class StoragePanel extends HTMLElement {
       ordered.add(layout.cells.get(address(r,c,layout.across)));
     for(const id of ids)ordered.add(id);
     const describe=id=>({id,title:places[id].name,type:places[id].compartment_label||"",
-      parent:this.path(places[id].parent).replaceAll("  /  "," / ")});
+      parent:this.path(places[id].parent,false).replaceAll("  /  "," / ")});
     try{
       const {showLabels}=await import("/storage_assistant_assets/labels.js");
       if(!this.isConnected||here!==this.scope||this.$("dialog").open)return;
@@ -1272,6 +1449,7 @@ class StoragePanel extends HTMLElement {
       <div class="row"><button type="button" class="push" id="cancel">Cancel</button>
         <button type="submit" class="primary">${existing?"Save types":"Create unit"}</button></div>`;
     const {parent,title,aliases,layout,columns,rows,axis,custom}=form.elements;
+    if(!existing&&rooms.length)this.searchableLocation(parent,"Home Assistant room");
     const cells=this.$("#cells"),total=this.$("#grid-total"),dims=this.$("#dimensions");
     const submit=form.querySelector('[type="submit"]'),error=this.$("#error");
     const brushes=[...form.querySelectorAll(".brushes button")];
@@ -1359,7 +1537,7 @@ class StoragePanel extends HTMLElement {
       }else{
         fields.parent=parent.value;
         fields.name=title.value.trim();
-        fields.aliases=aliases.value.split(",").map(s=>s.trim()).filter(Boolean);
+        fields.aliases=splitNames(aliases.value);
         if(!fields.name){title.focus();error.textContent="Give this unit a name.";return}
         if(!dims.disabled){
           fields.columns=columns.valueAsNumber;
@@ -1502,6 +1680,7 @@ class StoragePanel extends HTMLElement {
       <label>Name<input class="field" name="title" ${room?"readonly":"autofocus required maxlength=120"} placeholder="${isItem?"e.g. Spare keys":"e.g. Kitchen drawer"}" value="${esc(record.name)}"></label>
       ${room&&record.area_aliases?.length?`<p class="muted">Also known as ${esc(record.area_aliases.join(", "))}</p>`:""}
       <label>Other names for voice searches<input class="field" name="aliases" placeholder="Separate with commas" value="${esc(record.aliases?.join(", "))}"></label>
+      ${isItem?"":aliasChoice}
       ${isItem?`<label>Tags (optional)<input class="field" name="tags" placeholder="Camping, Prepping" autocomplete="off"
         aria-describedby="tag-hint" value="${esc(record.tags?.join(", "))}"></label>
       <small id="tag-hint">Separate tags with commas.</small>
@@ -1539,6 +1718,10 @@ class StoragePanel extends HTMLElement {
       ${id&&!room?`<button type="button" id="delete" class="danger">Delete</button>`:""}
       <button type="button" id="cancel" class="push">Cancel</button><button class="primary" type="submit">Save ${label}</button></div>`;
     this.$("#cancel").onclick=this.$("#close").onclick=close;
+    if(!isItem){
+      bindAliasChoice(form,form.elements.aliases,{display_alias:record.display_alias});
+      if(!room)this.searchableLocation(form.elements.parent,"Inside");
+    }
     if(this.$("#child"))this.$("#child").onclick=()=>{close();this.editor("places",null,id)};
     if(this.$("#contents"))this.$("#contents").onclick=()=>{close();this.changeTab("items",id)};
     if(form.elements.axis){
@@ -1577,6 +1760,8 @@ class StoragePanel extends HTMLElement {
         <button type="button" class="step more secondary" aria-label="Add one" hidden>+</button>
         <button type="button" class="icon" title="Remove location">${glyph("minus-circle-outline")}</button>`;
       this.$("#spots").append(div);
+      this.searchableLocation(div.querySelector('[name="home"]'),"Usual home");
+      this.searchableLocation(div.querySelector('[name="at"]'),"Current location");
       const input=div.querySelector('[name="qty"]');
       input.oninput=updateStock;
       div.querySelector(".less").onclick=()=>{input.stepDown();updateStock()};
@@ -1592,14 +1777,14 @@ class StoragePanel extends HTMLElement {
       if(tags.length){
         choices.innerHTML=tags.map(tag=>`<button type="button" class="tag" data-tag="${esc(tag)}">${esc(tag)}</button>`).join("");
         const update=()=>{
-          const selected=new Set(parseTags(input.value).map(t=>t.toLowerCase()));
+          const selected=new Set(splitNames(input.value).map(t=>t.toLowerCase()));
           for(const button of choices.children)button.setAttribute("aria-pressed",selected.has(button.dataset.tag.toLowerCase()));
         };
         input.oninput=update;
         choices.onclick=e=>{
           const button=e.target.closest("button");
           if(!button)return;
-          const tag=button.dataset.tag,values=parseTags(input.value);
+          const tag=button.dataset.tag,values=splitNames(input.value);
           input.value=(button.getAttribute("aria-pressed")==="true"?
             values.filter(t=>t.toLowerCase()!==tag.toLowerCase()):[...values,tag]).join(", ");
           update();
@@ -1681,11 +1866,11 @@ class StoragePanel extends HTMLElement {
       e.preventDefault();
       if(this.$("#delete-review"))return;
       const data=new FormData(form);
-      const fields={kind,name:data.get("title"),aliases:data.get("aliases").split(",").map(s=>s.trim()).filter(Boolean)};
+      const fields={kind,name:data.get("title"),aliases:splitNames(data.get("aliases"))};
       if(id)fields.identifier=id;
       if(photo!==record.photo)fields.photo=photo;
       if(isItem){
-        fields.tags=parseTags(data.get("tags"));
+        fields.tags=splitNames(data.get("tags"));
         fields.consumable=data.get("itemType")==="consumable";
         if(fields.consumable)Object.assign(fields,{
           unit:data.get("unit").trim(),minimum:Number(data.get("minimum")),
@@ -1696,6 +1881,7 @@ class StoragePanel extends HTMLElement {
           home,at:current[i]||home,qty:counts[i]===""?null:Number(counts[i])
         }));
       }else{
+        fields.display_alias=data.get("display_alias");
         if(!room)fields.parent=data.get("parent");
         if(data.has("compartment_label"))fields.compartment_label=data.get("compartment_label");
         if(data.has("axis") && (record.letters_across||data.get("axis")==="across"))fields.letters_across=data.get("axis")==="across";

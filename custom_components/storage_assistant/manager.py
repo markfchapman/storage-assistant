@@ -195,6 +195,10 @@ class Manager:
             if kind not in ("places", "items"):
                 raise Problem("Unknown record type.")
             identifier = fields.get("identifier")
+            if "display_alias" in fields and (
+                kind != "places" or command not in ("save", "add_alias", "edit_alias")
+            ):
+                raise Problem("Display aliases are only available for locations.")
             if command == "adjust_stock":
                 # The Items page identifies a specific current batch, even without sensors.
                 item = inv.items.get(identifier)
@@ -206,6 +210,14 @@ class Manager:
                 message = inv.adjust_stock(item, spots[0], fields["operation"], 1)
             elif command == "add_alias":
                 message = inv.edit_alias(kind, identifier, None, fields["alias"])
+            elif (
+                command == "edit_alias"
+                and "display_alias" in fields
+                and fields["alias"] == fields["name"]
+            ):
+                if fields["alias"] not in inv.places[identifier]["aliases"]:
+                    raise Problem("That alias no longer exists. Refresh the inventory.")
+                message = f"Updated display alias for {inv.path(identifier)}."
             elif command in ("edit_alias", "remove_alias"):
                 message = inv.edit_alias(
                     kind,
@@ -302,5 +314,7 @@ class Manager:
                 message = f"{'Created' if created else 'Updated'} {title}."
             else:
                 raise Problem("Unknown command.")
+            if "display_alias" in fields:
+                inv.set_display_alias(identifier, fields["display_alias"])
             await self.commit(draft, message, owner)
             return message

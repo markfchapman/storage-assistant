@@ -154,6 +154,7 @@ _FIELDS = {
     vol.Optional("parent"): str,
     vol.Optional("photo"): str,
     vol.Optional("aliases"): [str],
+    vol.Optional("display_alias"): str,
     vol.Optional("tags"): [str],
     vol.Optional("location_id"): str,
     vol.Optional("operation"): vol.In(["use", "restock"]),
