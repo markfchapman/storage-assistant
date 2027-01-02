@@ -50,7 +50,7 @@ const gridLayout = (places,parent,ids) => {
 const placeTitle = p => p.compartment_label ? p.name+" · "+p.compartment_label : p.name;
 const displayTitle = p => placeTitle(p)+(p.display_alias?" ["+p.display_alias+"]":"");
 const aliasChoice = `<label>Display alias (optional)<select name="display_alias"></select>
-  <small>Choose one alias to show beside the location. All aliases still work for search and voice.</small></label>`;
+  <small>Choose a name for the inventory, printed labels and voice replies. All aliases still work for searches.</small></label>`;
 // Keep the choice in sync with comma-separated names, including unsaved additions.
 function bindAliasChoice(form,input,record,editing){
   const select=form.elements.display_alias;
@@ -1641,6 +1641,12 @@ class StoragePanel extends HTMLElement {
       ${rows.join("")||'<div class="empty">Nothing stored here yet.</div>'}`;
   }
 
+  labelPlace(id){
+    const place=this.data.places[id];
+    return {id,title:place.name,type:place.compartment_label||"",display_alias:place.display_alias,
+      parent:this.path(place.parent,false).replaceAll("  /  "," / ")};
+  }
+
   async printLabels(){
     const here=this.scope,{places}=this.data;
     const ids=this.paths.map(([id])=>id).filter(id=>places[id].parent===here);
@@ -1650,12 +1656,10 @@ class StoragePanel extends HTMLElement {
     if(layout)for(let r=0;r<layout.rows;r++)for(let c=0;c<layout.columns;c++)
       ordered.add(layout.cells.get(address(r,c,layout.across)));
     for(const id of ids)ordered.add(id);
-    const describe=id=>({id,title:places[id].name,type:places[id].compartment_label||"",
-      parent:this.path(places[id].parent,false).replaceAll("  /  "," / ")});
     try{
       const {showLabels}=await import("/storage_assistant_assets/labels.js");
       if(!this.isConnected||here!==this.scope||this.$("dialog").open)return;
-      showLabels(this.$("dialog"),describe(here),[...ordered].map(describe),layout?.columns,esc,glyph,this.householdScans);
+      showLabels(this.$("dialog"),this.labelPlace(here),[...ordered].map(id=>this.labelPlace(id)),layout?.columns,esc,glyph,this.householdScans);
     }catch(e){this.notify("Could not load label printing. Refresh the page and try again.")}
   }
 

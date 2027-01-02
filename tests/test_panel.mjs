@@ -230,6 +230,19 @@ test("the display alias follows the address and other names are only searched",(
   assert.doesNotMatch(list.innerHTML,/data-open="cell"/);
 });
 
+test("printing a location passes only the chosen display alias with its original address",()=>{
+  const {panel}=fixture(),{unit,cell}=panel.data.places;
+  unit.display_alias="Tools";
+  cell.aliases=["Battery Drawer","Wrong spelling"];
+  cell.display_alias="Battery Drawer";
+  assert.deepEqual(panel.labelPlace("cell"),{
+    id:"cell",title:"D2",type:"Drawer",parent:"Office / Parts rack",display_alias:"Battery Drawer"
+  });
+  delete cell.display_alias;
+  assert.equal(panel.labelPlace("cell").display_alias,undefined);
+  assert.equal(panel.labelPlace("unit").display_alias,"Tools");
+});
+
 test("grid keeps the code and shows the selected alias, type and distinct item count",()=>{
   const {panel,list}=fixture(),{places,items}=panel.data;
   panel.tab="places";

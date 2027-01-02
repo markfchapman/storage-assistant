@@ -80,19 +80,21 @@ export function linkBase(mode,base){
 
 export function labelHTML(place,options,esc){
   const {width,height,base,showParent}=options;
-  const {title,type,parent,id}=place;
+  const {title,type,parent,id,display_alias:alias}=place;
+  const heading=alias||title;
+  const detail=alias?[title,type].filter(Boolean).join(" · "):type;
   const url=base?base+"/storage-assistant/contents/"+id:"";
   const qr=url?renderSVG(url,{ecc:"M",border:4,pixelSize:1}):"";
   const qrWidth=100*(height-3)/width;
   const textWidth=100-(qr?qrWidth:0)-8;
   // Clamp longer names to two lines. Reserve space for the address on every size.
   const fit=(text,max)=>Math.max(4,Math.min(max,textWidth*2.6/Math.max(1,text.length)));
-  const font=title.length<=4?17:fit(title,9);
-  const kind=type?`<span class="kind" style="font-size:${fit(type,6)}cqw">${esc(type)}</span>`:"";
+  const font=alias?fit(heading,8):title.length<=4?17:fit(title,9);
+  const kind=detail?`<span class="kind" style="font-size:${fit(detail,alias?5.5:6)}cqw">${esc(detail)}</span>`:"";
   const path=showParent&&parent?`<span class="where">${esc(parent)}</span>`:"";
   return `<article class="print-label" style="aspect-ratio:${width}/${height}">
     <div class="sticker${qr?" has-qr":""}"><div class="words">
-    <span class="name" style="font-size:${font}cqw">${esc(title)}</span>${kind}${path}</div>
+    <span class="name" style="font-size:${font}cqw">${esc(heading)}</span>${kind}${path}</div>
     ${qr?`<div style="flex:none;width:${qrWidth}%">${qr}</div>`:""}</div></article>`;
 }
 
@@ -119,8 +121,8 @@ export function showLabels(dialog,unit,children,columns,esc,glyph,shared){
     <div class="row"><h3>${columns?"Compartments":"Sublocations"}</h3>
       <div><button type="button" id="all">Select all</button><button type="button" id="none">Clear</button></div></div>
     <div class="label-picks ${columns?"":"list"}" style="--cols:${columns||1}">
-      ${children.map(({title,type},i)=>`<button type="button" data-choice="${i}" aria-pressed="true"
-        title="${esc([title,type].filter(Boolean).join(" · "))}">${esc(title)}</button>`).join("")}
+      ${children.map(({title,type,display_alias},i)=>`<button type="button" data-choice="${i}" aria-pressed="true"
+        title="${esc([title,type,display_alias].filter(Boolean).join(" · "))}">${esc(title)}</button>`).join("")}
     </div>
     <label class="check"><input type="checkbox" name="unit">Include a label for ${esc(unit.title)}</label>
   </section>`:"";

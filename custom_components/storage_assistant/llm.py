@@ -334,7 +334,8 @@ TOOLS = (
         "allow_lookup",
         "Find a household item",
         "Find a household item by name or alias, including likely spelling variants. "
-        "Report the saved name, current locations, quantities and usual homes.",
+        "Report the saved name, current locations, quantities and usual homes. "
+        "Keep each display alias together with its address.",
         {vol.Required("item"): str},
     ),
     InventoryTool(
@@ -541,6 +542,8 @@ def async_get_tools(hass, llm_context, api_id):
         "Removing a tag never means deleting, moving or consuming an item. "
         "For individual items use storage_assistant__find if available. Report close matches with their "
         "saved names. Ask before using a suggested spelling for a change. "
+        "When a location includes a display alias followed by an address in parentheses, "
+        "say the alias first and keep the room, unit and compartment code. "
         "Ask for the item and location when needed. Use plain names, e.g. 'Parts Rack D1' or "
         "'top drawer in the garage'. The speaker's room is used unless a room is specified. "
         "If ask_user is true, ask the returned question ending with a question mark and wait "

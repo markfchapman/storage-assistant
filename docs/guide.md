@@ -355,6 +355,8 @@ Open **Locations**, choose a unit, select a compartment and choose **Edit**. Lea
 
 The grid keeps **C6** and shows **Battery Drawer** above the compartment type and item count. The location picker shows **Office / Kallax / C6 · Drawer [Battery Drawer]**. The original address and printed QR codes still work.
 
+Ask **“Where are my AA batteries?”** and you might hear “Your AA batteries are in the Battery Drawer (Office, Kallax, C6).” If an item is away from home, the answer uses the display alias for each location that has one. ChatGPT receives the same names and addresses and may phrase its answer differently.
+
 Select **Usual home**, **Current location** or the location filter and type part of a room, unit, code, type or alias. Try `Office battery`, `Kallax drawer` or `C6`. Select a match, or use the arrow keys and Enter. Escape cancels without changing the selection. **Same as home** is still available for the current location.
 
 You can also choose a display alias when adding or editing a location alias on the **Aliases** tab. Only one name is shown. All saved names still work for searches and voice commands, including learned corrections. Choose **No display alias** to hide it without removing the alias. Renaming the selected alias on the **Aliases** tab updates the display, and removing it clears the choice.
@@ -385,7 +387,7 @@ Version 0.10.0 stored learned and manual names together. Where a saved confirmat
 
 Open **Storage Assistant → Locations**, open a unit and select **Print labels**. All of its immediate compartments are selected in their physical order. Tap individual addresses to toggle them, or use **Clear** to start a smaller batch. You can include a label for the unit itself. For a single replacement, open that compartment and choose **Print labels**.
 
-Choose A4 or US Letter and a label size. The preview shows the address, the compartment type if set, and an optional location path. Use the arrows to check longer names. The sheet has dashed cutting guides for plain paper or full-sheet adhesive stock.
+Choose A4 or US Letter and a label size. If you chose a [display alias](#give-a-compartment-a-display-alias), the preview and printed label show it in bold above the address and type, for example **Medical Cupboard** above **A1 · Cupboard**. Other search aliases stay off the label. Turning off **Show location path** hides the parent rooms and units but keeps the alias and address. Use the arrows to check longer names. The sheet has dashed cutting guides for plain paper or full-sheet adhesive stock.
 
 | Label size | A4 labels per sheet | US Letter labels per sheet |
 | --- | ---: | ---: |

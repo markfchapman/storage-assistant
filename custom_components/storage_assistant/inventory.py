@@ -360,13 +360,22 @@ class Inventory:
         return " / ".join(reversed(parts))
 
     def say(self, pid):
+        """Speak the selected name first without changing the storage address."""
         place = self.places[pid]
+        alias = place.get("display_alias")
+        parent = self.path(place["parent"]).replace(" / ", ", ")
+        title = place["name"]
         if (label := place.get("compartment_label")) and (
-            code := cell_label(key(place["name"]))
+            code := cell_label(key(title))
         ):
-            parent = self.path(place["parent"]).replace(" / ", ", ")
-            return (parent + ", " if parent else "") + f"{label} {code.upper()}"
-        return self.path(pid).replace(" / ", ", ")
+            # Don't repeat the type in "the Battery Drawer (Office, Kallax, C6)".
+            if alias and key(alias).endswith(" " + key(label)):
+                alias = f"the {alias}"
+                title = code.upper()
+            else:
+                title = f"{label} {code.upper()}"
+        address = f"{parent}, {title}" if parent else title
+        return f"{alias} ({address})" if alias else address
 
     def descendants(self, pid):
         ids = {pid}

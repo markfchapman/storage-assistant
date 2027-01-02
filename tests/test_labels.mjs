@@ -42,6 +42,26 @@ test("plain labels omit QR and optionally hide the location path",()=>{
   assert.doesNotMatch(sheet,/<script|<iframe/);
 });
 
+test("display aliases lead the preview and printout without replacing the address or QR",()=>{
+  const esc=value=>value.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
+  const location={...place,display_alias:"Medical <Cupboard> & supplies",aliases:["Misheard name"]};
+  for(const size of ["small","standard","large"]){
+    for(const base of ["","homeassistant://navigate","https://ha.example.org"]){
+      const settings={...sheetLayout("a4",size),base,showParent:true};
+      const sample=labelHTML(location,settings,esc);
+      assert.match(sample,/class="name"[^>]*>Medical &lt;Cupboard&gt; &amp; supplies<\/span>/);
+      assert.match(sample,/class="kind"[^>]*>D2 · Drawer<\/span>/);
+      assert.match(sample,/Office \/ Workshop rack/);
+      assert.doesNotMatch(sample,/Misheard|<Cupboard>/);
+      assert.ok(sheetDocument([sample],settings).includes(sample));
+      if(base)assert.ok(sample.includes(renderSVG(base+"/storage-assistant/contents/"+id,{ecc:"M",border:4,pixelSize:1})));
+      const bare=labelHTML({...place,type:"",display_alias:"Battery Drawer"},{...settings,showParent:false},esc);
+      assert.match(bare,/Battery Drawer.*>D2<\/span>/);
+      assert.doesNotMatch(bare,/Office|D2 ·/);
+    }
+  }
+});
+
 test("codes use the permanent place ID even after moving or renaming it",()=>{
   for(const [mode,address,expected] of [
     ["app","","homeassistant://navigate"],

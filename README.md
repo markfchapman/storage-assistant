@@ -59,7 +59,7 @@ For updates, open **Marketplace → Installed → Storage Assistant**. Use **⋮
 
 In **Locations**, open a compartment and choose **Edit**. Keep its grid reference, such as **C6**. Enter `Battery Drawer` under **Other names for voice searches**, choose it under **Display alias** and save.
 
-Type `battery` in **Usual home**, **Current location** or the location filter to jump to **Office / Kallax / C6 · Drawer [Battery Drawer]**. You can still say “C6” or scan the original QR code. [How display aliases work](https://github.com/markfchapman/storage-assistant/blob/main/docs/guide.md#give-a-compartment-a-display-alias)
+Type `battery` in **Usual home**, **Current location** or the location filter to jump to **Office / Kallax / C6 · Drawer [Battery Drawer]**. Printed labels and voice replies lead with **Battery Drawer** and keep the **C6** reference. You can still say “C6” or scan the original QR code. [How display aliases work](https://github.com/markfchapman/storage-assistant/blob/main/docs/guide.md#give-a-compartment-a-display-alias)
 
 If you [delete a storage unit](https://github.com/markfchapman/storage-assistant/blob/main/docs/guide.md#delete-a-unit-and-keep-its-items), **Catch-all** takes the place of any deleted homes or current locations. Items keep their counts and any other locations. Select **to reassign** at the top of the inventory to give them new homes.
 

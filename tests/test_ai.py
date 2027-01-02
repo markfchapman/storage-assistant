@@ -51,6 +51,30 @@ async def setup(tmp_path):
         await hass.async_stop()
 
 
+async def test_agent_uses_display_aliases_for_current_location_and_home(setup):
+    hass, manager, context, call = setup
+    inv = Inventory(manager.data)
+    unit = inv.add_place("Kallax", inv.add_place("Office"))
+    home = inv.add_place("A1", unit)
+    current = inv.add_place("C6", unit)
+    inv.places[home].update(
+        compartment_label="Cupboard",
+        aliases=["Medical Cupboard", "Wrong spelling"],
+        display_alias="Medical Cupboard",
+    )
+    inv.places[current].update(
+        aliases=["Battery Drawer"], display_alias="Battery Drawer"
+    )
+    await manager.command("Store thermometer in Kallax A1", "speaker")
+    await manager.command("Take thermometer to Kallax C6", "speaker")
+    result = (await call("find", item="thermometer")).data["result"]
+    assert "Battery Drawer (Office, Kallax, C6)" in result
+    assert "usually in the Medical Cupboard (Office, Kallax, A1)" in result
+    assert "Wrong spelling" not in result
+    tools = llm.async_get_tools(hass, context, ai.LLM_API_ASSIST)
+    assert "say the alias first" in tools.prompt
+
+
 async def test_discovery_and_authorisation(setup):
     hass, manager, ctx, call = setup
     enabled = llm.async_get_tools(hass, ctx, ai.LLM_API_ASSIST)
