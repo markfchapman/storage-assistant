@@ -885,8 +885,13 @@ async def test_display_alias_keeps_cell_address_voice_and_inventory(manager, say
     assert inv.path(cell) == "Office / Kallax / C6"
     assert len(inv.places) == 37
     contents = inv.label_contents(cell)
+    assert contents["display_alias"] == "Battery Drawer"
     await edit("edit_alias", alias="Battery Drawer", name="Spare batteries")
     assert manager.data["places"][cell]["display_alias"] == "Spare batteries"
+    assert (
+        Inventory(manager.data).label_contents(cell)["display_alias"]
+        == "Spare batteries"
+    )
     assert (
         "Spare batteries (Office, Kallax, Drawer C6)"
         in (await say("Find AA cells")).text
@@ -899,10 +904,14 @@ async def test_display_alias_keeps_cell_address_voice_and_inventory(manager, say
     )
     await edit("remove_alias", alias="Power supplies")
     assert "display_alias" not in manager.data["places"][cell]
+    assert Inventory(manager.data).label_contents(cell)["display_alias"] is None
     assert Inventory(manager.data).say(cell) == "Office, Kallax, Drawer C6"
     assert "Undone" in (await say("undo", "panel")).text
     assert manager.data["places"][cell]["display_alias"] == "Power supplies"
-    assert Inventory(manager.data).label_contents(cell) == contents
+    assert Inventory(manager.data).label_contents(cell) == {
+        **contents,
+        "display_alias": "Power supplies",
+    }
     assert manager.data["items"] == restarted.data["items"]
 
 

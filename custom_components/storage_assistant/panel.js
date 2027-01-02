@@ -49,8 +49,12 @@ const gridLayout = (places,parent,ids) => {
 };
 const placeTitle = p => p.compartment_label ? p.name+" · "+p.compartment_label : p.name;
 const displayTitle = p => placeTitle(p)+(p.display_alias?" ["+p.display_alias+"]":"");
+const scanHeading = (place,parent) => {
+  const title=placeTitle(place),path=parent||"Home";
+  return `<span>${esc(place.display_alias?path+" / "+title:path)}</span><h1>${esc(place.display_alias||title)}</h1>`;
+};
 const aliasChoice = `<label>Display alias (optional)<select name="display_alias"></select>
-  <small>Choose a name for the inventory, printed labels and voice replies. All aliases still work for searches.</small></label>`;
+  <small>Choose a name for the inventory, printed labels, QR scans and voice replies. All aliases still work for searches.</small></label>`;
 // Keep the choice in sync with comma-separated names, including unsaved additions.
 function bindAliasChoice(form,input,record,editing){
   const select=form.elements.display_alias;
@@ -669,7 +673,7 @@ class StoragePanel extends HTMLElement {
           <span class="detail">${esc(detail)}</span></div>`;
       });
       list.innerHTML=`<section class="scan-title">
-        <span>${esc(result.parent||"Home")}</span><h1>${esc(placeTitle(result))}</h1>
+        ${scanHeading(result,result.parent)}
         <div class="read-only">${glyph("eye-outline")}Read only</div></section>
         <div class="group">Contents · ${rows.length} item${rows.length===1?"":"s"}</div>
         ${rows.join("")||'<div class="empty">Nothing stored here yet.</div>'}`;
@@ -1634,7 +1638,7 @@ class StoragePanel extends HTMLElement {
         <span class="detail">${esc(detail)}</span>${glyph("chevron-right")}</button>`);
     }
     this.$("#list").innerHTML=`<section class="scan-title">
-      <span>${esc(this.path(place.parent)||"Home")}</span><h1>${esc(placeTitle(place))}</h1>
+      ${scanHeading(place,this.path(place.parent))}
       <div class="row"><button class="secondary" data-open="${esc(here)}">Open location</button>
       <button class="primary" data-create="items">${glyph("plus")}Add item</button></div></section>
       <div class="group">Contents · ${rows.length} item${rows.length===1?"":"s"}</div>

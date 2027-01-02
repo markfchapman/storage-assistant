@@ -21,7 +21,7 @@
           "allow_delete": "Delete items with confirmation"
         },
         "data_description": {
-          "allow_household_scans": "Anyone signed in to this Home Assistant with a label link can read item names and counts there and in nested locations. This applies to existing labels. Managing the inventory in the panel still requires an administrator.",
+          "allow_household_scans": "Anyone signed in with a label link can see the scanned location’s display alias and read item names and counts there and in nested locations. This applies to existing labels. Only administrators can manage the inventory.",
           "expose_consumables": "Create a read-only quantity sensor for every consumable, including future items. People with access to these entities can see names, units, totals and reorder levels. Home Assistant may keep history. Use Dashboard card in the sidebar for a ready-made stock table.",
           "fallback": "Only this agent gets the enabled tools. It also handles other questions if you use Storage Assistant as your main agent.",
           "allow_lookup": "Find items by name or tag, check locations and list low stock or things to put away.",
@@ -62,7 +62,7 @@
           "allow_delete": "Delete items with confirmation"
         },
         "data_description": {
-          "allow_household_scans": "Anyone signed in to this Home Assistant with a label link can read item names and counts there and in nested locations. This applies to existing labels. Managing the inventory in the panel still requires an administrator.",
+          "allow_household_scans": "Anyone signed in with a label link can see the scanned location’s display alias and read item names and counts there and in nested locations. This applies to existing labels. Only administrators can manage the inventory.",
           "expose_consumables": "Create a read-only quantity sensor for every consumable, including future items. People with access to these entities can see names, units, totals and reorder levels. Home Assistant may keep history. Use Dashboard card in the sidebar for a ready-made stock table.",
           "fallback": "Only this agent gets the enabled tools. It also handles other questions if you use Storage Assistant as your main agent.",
           "allow_lookup": "Find items by name or tag, check locations and list low stock or things to put away.",

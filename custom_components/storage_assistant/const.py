@@ -3,7 +3,7 @@
 DOMAIN = "storage_assistant"
 TITLE = "Storage Assistant"
 PANEL = "storage-assistant"
-VERSION = "0.25.1"
+VERSION = "0.25.2"
 HOUSEHOLD_SCANS = "allow_household_scans"
 EXPOSE_CONSUMABLES = "expose_consumables"
 

@@ -412,6 +412,31 @@ test("Catch-all shows missing homes and current locations without unrelated batc
   assert.match(list.innerHTML,/3 items/);
 });
 
+test("admin and household scans lead with the display alias and retain the address",async()=>{
+  const {panel,list}=fixture();
+  const cell=panel.data.places.cell;
+  cell.aliases=["Battery <Drawer>","Private spelling"];
+  cell.display_alias=cell.aliases[0];
+  panel.scanId="cell";
+  panel.drawScan();
+  const heading=/<span>Office\s+\/\s+Parts rack \/ D2 · Drawer<\/span><h1>Battery &lt;Drawer&gt;<\/h1>/;
+  assert.match(list.innerHTML,heading);
+  assert.match(list.innerHTML,/Open location/);
+  assert.doesNotMatch(list.innerHTML,/Private spelling|<Drawer>/);
+
+  panel.data=null;
+  panel.ha={callWS:async()=>({...cell,parent:"Office / Parts rack",items:[]})};
+  await panel.loadLabel();
+  assert.match(list.innerHTML,heading);
+  assert.match(list.innerHTML,/Read only/);
+  assert.match(list.innerHTML,/Nothing stored here yet/);
+  assert.doesNotMatch(list.innerHTML,/Private spelling|<Drawer>|<button|data-item/);
+  delete cell.display_alias;
+  await panel.loadLabel();
+  assert.match(list.innerHTML,/<span>Office \/ Parts rack<\/span><h1>D2 · Drawer<\/h1>/);
+  assert.doesNotMatch(list.innerHTML,/Battery|Private spelling/);
+});
+
 test("a delayed previous scan cannot overwrite the current read-only result",async()=>{
   const {panel,list}=fixture();
   panel.admin=false;

@@ -152,11 +152,11 @@ If your speaker hears “Calax” for “Kallax”, open **Aliases → Add alias
 
 ## Printable labels
 
-Open a unit in **Locations** and choose **Print labels**. Add optional QR codes to open the current contents in a browser or the Home Assistant Companion app. Test the preview on your phone before printing. The same label keeps working when you rename a compartment or change what's inside.
+Open a unit in **Locations** and choose **Print labels**. Add optional QR codes to open the current contents in a browser or the Home Assistant Companion app. Test the preview on your phone before printing. Scanning a compartment shows its **Display alias**, such as **Battery Drawer**, along with the full address. Changing the alias or contents keeps the same QR code.
 
 ## Access and privacy
 
-Home Assistant stores the inventory locally. Administrators manage it in the sidebar. **Allow household label scans** lets other signed-in users read names and quantities at a linked location and its sublocations.
+Home Assistant stores the inventory locally. Administrators manage it in the sidebar. **Allow household label scans** lets other signed-in users see the linked location’s display alias and read item names and quantities there and in its sublocations.
 
 Anyone using your selected AI agent can use its enabled tools. External speech and AI providers may receive spoken requests or inventory details. The local agent and the `storage_assistant.command` action can manage the inventory independently of AI tools. **Change item tags** and **Learn confirmed aliases** also control those features locally.
 

@@ -384,7 +384,7 @@ class Inventory:
         return ids
 
     def label_contents(self, pid):
-        """Project just the visible names and counts at or below a scanned label."""
+        """Share the scanned label's display name and the item names and counts below it."""
         place = self.places[pid]
         subtree = self.descendants(pid)
         prefix = self.path(pid) + " / "
@@ -408,6 +408,7 @@ class Inventory:
         return {
             "name": place["name"],
             "compartment_label": place.get("compartment_label"),
+            "display_alias": place.get("display_alias"),
             "parent": self.path(place["parent"]),
             "items": sorted(rows, key=lambda row: row["name"].casefold()),
         }

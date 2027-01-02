@@ -49,8 +49,14 @@ async def test_household_read_only_labels():
     inv.places[label].update(
         compartment_label="Drawer",
         photo="private",
-        aliases=["Secret drawer"],
-        display_alias="Secret drawer",
+        aliases=["Battery Drawer", "Secret drawer"],
+        display_alias="Battery Drawer",
+    )
+    inv.places[inv.resolve("Parts Rack")].update(
+        aliases=["Private unit name"], display_alias="Private unit name"
+    )
+    inv.places[inv.resolve("Pouch")].update(
+        aliases=["Private pouch name"], display_alias="Private pouch name"
     )
     inv.item("keys").update(
         aliases=["secret"],
@@ -76,6 +82,7 @@ async def test_household_read_only_labels():
         {
             "name": "D2",
             "compartment_label": "Drawer",
+            "display_alias": "Battery Drawer",
             "parent": "Office / Parts Rack",
             "items": [
                 {"name": "keys", "spots": [{"location": "", "qty": None}]},

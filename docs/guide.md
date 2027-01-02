@@ -410,6 +410,8 @@ Your phone must be signed in to the same Home Assistant instance. By default, on
 
 The browser generates the QR code locally. It contains the destination and the permanent location ID. Anyone who scans a web code can read the server address. The code contains no login token, item names, quantities or photos.
 
+If the scanned location has a [display alias](#give-a-compartment-a-display-alias), it becomes the page heading, for example **Battery Drawer** with **Office / Kallax / C6 · Drawer** above it. With no display alias, the heading stays **C6 · Drawer**. Changing or clearing the alias updates the next scan or refresh, even on labels you already printed.
+
 The contents page includes nested locations. If you have several batches of one item, only the batches currently in the scanned location appear. Changing the contents, moving a unit or renaming it preserves the link. Deleting and recreating a compartment gives it a new ID, so print a new label for it.
 
 ![Example phone scan showing only the stock in one drawer and its nested pouch](label-scan.png)
@@ -422,7 +424,7 @@ The contents page includes nested locations. If you have several batches of one 
 
 Anyone signed in to this Home Assistant instance who has a label link can read the names and quantities currently there. A copied link works like a scan. Room and unit labels include all nested contents, so share individual compartment labels when that is all you intend to show.
 
-The household view offers refresh and shows no photos, aliases, other batches, usual homes, history, inventory browser, edits or export. Opening the sidebar without a link prompts the user to scan a label. To stop sharing, turn off **Allow household label scans**. This blocks further requests. It cannot recall information someone has already seen.
+The household view shows only the scanned location’s selected display alias. Other aliases, descriptions, photos, batches elsewhere, usual homes and history stay private. Household members can refresh the contents but cannot browse, edit or export the inventory. Opening the sidebar without a link prompts the user to scan a label. To stop sharing, turn off **Allow household label scans**. This blocks further requests. It cannot recall information someone has already seen.
 
 ![A household member viewing the contents of drawer D2 on a phone](household-scan.png)
 
