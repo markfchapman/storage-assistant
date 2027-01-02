@@ -403,6 +403,8 @@ Select **Print / Save PDF** and use the browser's print dialog. Match the paper 
 
 Turn on **Include QR codes** if you want a phone scan to open current contents. Scan the preview before printing a whole sheet. Under **Open with**, choose a destination. If you switch destinations, print fresh labels because the link is part of the QR code.
 
+This browser remembers **Include QR codes** and **Open with** for your Home Assistant account as soon as you change them, even if you close the dialog without printing. Turn QR codes off to print plain labels. When you turn them back on, your last destination is still selected. Custom server addresses and compartment selections apply only to the current batch. Clearing site data resets the two preferences.
+
 - **Phone browser** uses your current Home Assistant address by default. Enter an address your phone can reach, such as `http://homeassistant.local:8123` on your home network or your existing remote access address. Use just the server address and port. A browser code depends on that address staying usable.
 - **Home Assistant app** uses a [Companion app navigation link](https://companion.home-assistant.io/docs/integrations/url-handler/). This requires the app and a scanner that opens `homeassistant://` links. If your camera only recognises web links, choose **Phone browser**.
 

@@ -154,6 +154,8 @@ If your speaker hears “Calax” for “Kallax”, open **Aliases → Add alias
 
 Open a unit in **Locations** and choose **Print labels**. Add optional QR codes to open the current contents in a browser or the Home Assistant Companion app. Test the preview on your phone before printing. Scanning a compartment shows its **Display alias**, such as **Battery Drawer**, along with the full address. Changing the alias or contents keeps the same QR code.
 
+Your browser remembers **Include QR codes** and **Open with** for your Home Assistant account across print sessions.
+
 ## Access and privacy
 
 Home Assistant stores the inventory locally. Administrators manage it in the sidebar. **Allow household label scans** lets other signed-in users see the linked location’s display alias and read item names and quantities there and in its sublocations.

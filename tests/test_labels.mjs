@@ -1,11 +1,69 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {labelHTML, linkBase, sheetDocument, sheetLayout} from "../custom_components/storage_assistant/labels.js";
+import {bindQRPreferences, labelHTML, linkBase, sheetDocument, sheetLayout} from "../custom_components/storage_assistant/labels.js";
 import {renderSVG} from "../custom_components/storage_assistant/uqr.js";
 
 const id="bca10ad2345346fdb707ea15e4cfb955";
 const place={id,title:"D2",type:"Drawer",parent:"Office / Workshop rack"};
 const options={...sheetLayout("a4","standard"),showParent:true};
+
+function qrControls(userId){
+  const qr={checked:false},target={value:"web"};
+  bindQRPreferences(userId,qr,target);
+  return {qr,target,values:()=>[qr.checked,target.value]};
+}
+
+function mockStorage(t,storage){
+  const original=Object.getOwnPropertyDescriptor(globalThis,"localStorage");
+  Object.defineProperty(globalThis,"localStorage",{value:storage,configurable:true});
+  t.after(()=>{
+    if(original)Object.defineProperty(globalThis,"localStorage",original);
+    else delete globalThis.localStorage;
+  });
+}
+
+test("QR choices persist per user and switching QR off preserves the preferred destination",t=>{
+  const saved=new Map();
+  mockStorage(t,{getItem:key=>saved.get(key)??null,setItem:(key,value)=>saved.set(key,value)});
+  const first=qrControls("one");
+  assert.deepEqual(first.values(),[false,"web"]);
+  first.qr.checked=true;
+  first.qr.onchange();
+  assert.deepEqual(qrControls("one").values(),[true,"web"]);
+  first.target.value="app";
+  first.target.onchange();
+  assert.deepEqual(JSON.parse([...saved.values()][0]),{qr:true,target:"app"});
+  assert.deepEqual(qrControls("two").values(),[false,"web"]);
+  const next=qrControls("one");
+  assert.deepEqual(next.values(),[true,"app"]);
+  next.qr.checked=false;
+  next.qr.onchange();
+  assert.deepEqual(qrControls("one").values(),[false,"app"]);
+  next.qr.checked=true;
+  next.qr.onchange();
+  next.target.value="web";
+  next.target.onchange();
+  assert.deepEqual(qrControls("one").values(),[true,"web"]);
+  assert.equal(saved.size,1);
+});
+
+test("invalid or blocked QR preferences leave safe defaults and working controls",t=>{
+  let raw;
+  const blocked=()=>{throw Error("Storage unavailable")};
+  const storage={getItem:()=>raw,setItem:blocked};
+  mockStorage(t,storage);
+  for(raw of ["{","null",'{"qr":"false","target":"app"}','{"qr":true,"target":"other"}']){
+    assert.deepEqual(qrControls("one").values(),[false,"web"]);
+  }
+  storage.getItem=blocked;
+  const controls=qrControls("one");
+  assert.deepEqual(controls.values(),[false,"web"]);
+  controls.qr.checked=true;
+  controls.qr.onchange();
+  controls.target.value="app";
+  controls.target.onchange();
+  assert.deepEqual(controls.values(),[true,"app"]);
+});
 
 test("paper layouts respect cutting gaps and margins",()=>{
   for(const [paper,size,pages] of [

@@ -1663,7 +1663,8 @@ class StoragePanel extends HTMLElement {
     try{
       const {showLabels}=await import("/storage_assistant_assets/labels.js");
       if(!this.isConnected||here!==this.scope||this.$("dialog").open)return;
-      showLabels(this.$("dialog"),this.labelPlace(here),[...ordered].map(id=>this.labelPlace(id)),layout?.columns,esc,glyph,this.householdScans);
+      showLabels(this.$("dialog"),this.labelPlace(here),[...ordered].map(id=>this.labelPlace(id)),
+        layout?.columns,esc,glyph,this.householdScans,this.ha.user.id);
     }catch(e){this.notify("Could not load label printing. Refresh the page and try again.")}
   }
 

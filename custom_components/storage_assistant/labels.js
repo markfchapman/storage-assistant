@@ -111,7 +111,29 @@ export function sheetDocument(pages,options){
     </style></head><body>${pages.map(page=>`<section>${page}</section>`).join("")}</body></html>`;
 }
 
-export function showLabels(dialog,unit,children,columns,esc,glyph,shared){
+// Only remember these two choices. Server addresses and label selections belong to this batch.
+export function bindQRPreferences(userId,qr,target){
+  if(!userId)return;
+  const key="storage_assistant.label_qr."+userId;
+  try{
+    const saved=JSON.parse(localStorage.getItem(key));
+    if(typeof saved?.qr==="boolean"&&["web","app"].includes(saved.target)){
+      qr.checked=saved.qr;
+      target.value=saved.target;
+    }
+  }catch{
+    // Keep the form defaults if storage is unavailable or the entry is invalid.
+  }
+  qr.onchange=target.onchange=()=>{
+    try{
+      localStorage.setItem(key,JSON.stringify({qr:qr.checked,target:target.value}));
+    }catch{
+      // A blocked or full store must not prevent printing.
+    }
+  };
+}
+
+export function showLabels(dialog,unit,children,columns,esc,glyph,shared,userId){
   const form=dialog.querySelector("form");
   const choices=[unit,...children];
   const selected=new Set(children.length?children:[unit]);
@@ -170,6 +192,7 @@ export function showLabels(dialog,unit,children,columns,esc,glyph,shared){
       </div>
     </div>`;
   const {paper,size,path,qr,target,base}=form.elements;
+  bindQRPreferences(userId,qr,target);
   const submit=$('[type="submit"]'),error=$("#label-error"),count=$("#page-count");
   const picks=[...form.querySelectorAll("[data-choice]")];
   const labels=()=>choices.filter(p=>selected.has(p));
